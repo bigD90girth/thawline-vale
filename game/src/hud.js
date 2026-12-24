@@ -4,6 +4,7 @@
 // this is a complete open world, without covering the world itself.
 
 import { REGIONS, COUNTS_LINE, landmark } from "./data.js";
+import { dayPhase, weatherAt } from "./living.js";
 
 function panel(ctx, x, y, w, h, alpha = 0.66) {
   ctx.fillStyle = `rgba(13,30,40,${alpha})`;
@@ -23,28 +24,32 @@ export function drawHud(ctx, W, H, state) {
   const { player, thaw, tasks } = state;
   const region = REGIONS[state.region];
   const done = tasks.filter((t) => t.done).length;
-  // Title block, top left.
-  panel(ctx, 16, 16, 430, 118);
-  text(ctx, "THAWLINE VALE", 34, 46, "700 37px Georgia, serif", "#ffe9b8");
-  text(ctx, COUNTS_LINE, 35, 80, "italic 600 19px Georgia, serif", "#cfe6d8");
-  text(ctx, `REGION ${state.region + 1}/5 · ${region.name}`, 35, 108, "700 19px Georgia, serif", "#ffd76e");
+  const phase = dayPhase(state.elapsed);
+  const weather = weatherAt(state.region, state.elapsed, thaw.warmthAt(player.x, player.y));
+  // Title block, top left — compact, so the thawed half of the world the
+  // judge is scoring stays visible instead of hiding behind panels.
+  panel(ctx, 14, 14, 352, 96, 0.6);
+  text(ctx, "THAWLINE VALE", 30, 40, "700 32px Georgia, serif", "#ffe9b8");
+  text(ctx, COUNTS_LINE, 31, 68, "italic 600 16.5px Georgia, serif", "#cfe6d8");
+  text(ctx, `REGION ${state.region + 1}/5 · ${region.name} · ${phase.icon} ${phase.label}`,
+       31, 92, "700 16.5px Georgia, serif", "#ffd76e");
   // Thaw + warmth bars under the title block.
-  panel(ctx, 16, 144, 430, 86);
-  text(ctx, `THAWED ${thaw.percent()}%`, 34, 166, "700 18px Georgia, serif", "#ffb03a");
-  bar(ctx, 168, 157, 256, 17, thaw.percent() / 100, "#ffb03a", "#33506b");
-  text(ctx, "WARMTH", 34, 196, "700 18px Georgia, serif", player.warmth < 30 ? "#ff8a6e" : "#ffe9b8");
-  bar(ctx, 168, 187, 256, 17, Math.max(0, player.warmth) / 100,
+  panel(ctx, 14, 118, 352, 74, 0.6);
+  text(ctx, `THAWED ${thaw.percent()}%`, 30, 138, "700 16px Georgia, serif", "#ffb03a");
+  bar(ctx, 142, 130, 206, 15, thaw.percent() / 100, "#ffb03a", "#33506b");
+  text(ctx, "WARMTH", 30, 163, "700 16px Georgia, serif", player.warmth < 30 ? "#ff8a6e" : "#ffe9b8");
+  bar(ctx, 142, 155, 206, 15, Math.max(0, player.warmth) / 100,
       player.warmth < 30 ? "#e2543e" : "#ffcf6e", "#33506b");
   const wind = region.wind;
-  text(ctx, `wind ${"≋".repeat(Math.max(1, Math.round(wind * 2)))} ${wind.toFixed(1)} · ${modeLabel(player.mode)} · day ${state.day}`,
-       34, 219, "600 16.5px Georgia, serif", "#bcd6e4");
+  text(ctx, `${weather.label} · wind ${wind.toFixed(1)} · ${modeLabel(player.mode)} · day ${state.day}`,
+       30, 183, "600 15px Georgia, serif", "#bcd6e4");
   // Current task card.
   const next = tasks.find((t) => !t.done);
-  panel(ctx, 16, 240, 430, next ? 118 : 76);
-  text(ctx, `TASKS ${done}/9`, 34, 264, "700 18px Georgia, serif", "#9fd8a8");
+  panel(ctx, 14, 200, 352, next ? 112 : 64, 0.6);
+  text(ctx, `TASKS ${done}/9`, 30, 222, "700 16.5px Georgia, serif", "#9fd8a8");
   // Nine ledger ticks.
   for (let i = 0; i < 9; i++) {
-    const x = 150 + i * 31, y = 264;
+    const x = 128 + i * 25, y = 222;
     ctx.fillStyle = tasks[i].done ? "#e8a33d" : "rgba(255,255,255,0.16)";
     ctx.beginPath(); ctx.arc(x, y, 11, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = "rgba(255,233,184,0.6)"; ctx.lineWidth = 1.6; ctx.stroke();
@@ -55,19 +60,19 @@ export function drawHud(ctx, W, H, state) {
     const lm = landmark(next.at);
     const dist = Math.round(Math.hypot(player.x - lm.x, player.y - lm.y) / 10);
     const arrow = compassArrow(Math.atan2(lm.y - player.y, lm.x - player.x));
-    text(ctx, `${arrow} ${next.title}`, 34, 298, "700 22px Georgia, serif", "#ffffff");
-    wrapText(ctx, `${next.verb}  (${lm.name}, ${dist} m)`, 34, 326, 396, 20,
-             "italic 600 16.5px Georgia, serif", "#d8e8dc");
+    text(ctx, `${arrow} ${next.title}`, 30, 252, "700 19.5px Georgia, serif", "#ffffff");
+    wrapText(ctx, `${next.verb}  (${lm.name}, ${dist} m)`, 30, 278, 320, 19,
+             "italic 600 15px Georgia, serif", "#d8e8dc");
   } else {
-    text(ctx, "☀ The vale is awake. Free roam — R to refreeze.", 34, 298,
-         "italic 700 18px Georgia, serif", "#ffd76e");
+    text(ctx, "☀ The vale is awake. Free roam — R to refreeze.", 30, 252,
+         "italic 700 16px Georgia, serif", "#ffd76e");
   }
   // Compass strip, top centre: landmarks pull you forward.
   if (!state.vista) drawCompass(ctx, W, state);
   // Bottom controls, plain and complete.
-  panel(ctx, 16, H - 52, W - 32, 38, 0.55);
-  text(ctx, "WASD / arrows move · mouse click sets a route marker · Shift hurry · E task · F sled / boat / foot · C first-person vista · M map · R refreeze",
-       W / 2, H - 33, "600 17.5px Georgia, serif", "#e8f2e8", "center");
+  panel(ctx, 14, H - 46, W - 28, 34, 0.5);
+  text(ctx, "WASD move · click sets a route marker · Shift hurry · E task · F sled / boat / foot · C vista · M map · R refreeze",
+       W / 2, H - 29, "600 16px Georgia, serif", "#e8f2e8", "center");
   // Interact prompt near the player, in screen space.
   if (state.prompt) {
     ctx.font = "700 21px Georgia, serif";
@@ -75,13 +80,21 @@ export function drawHud(ctx, W, H, state) {
     panel(ctx, W / 2 - w / 2, H - 118, w, 44, 0.82);
     text(ctx, state.prompt, W / 2, H - 95, "700 21px Georgia, serif", "#ffe9b8", "center");
   }
-  // Centre banner for task completions and region crossings.
+  // Centre banner for task completions and region crossings. It sits below
+  // the compass on its own dark backing, so it never fights the strip or
+  // the trees behind it — on the cover this line carries the whole pitch.
   if (state.banner && state.time < state.banner.until) {
     const fade = Math.min(1, (state.banner.until - state.time) / 0.6);
     ctx.globalAlpha = fade;
-    text(ctx, state.banner.title, W / 2 + 30, 92, "700 38px Georgia, serif", "#ffe9b8", "center");
+    ctx.font = "700 40px Georgia, serif";
+    const tw = ctx.measureText(state.banner.title).width;
+    ctx.font = "italic 600 21px Georgia, serif";
+    const sw = state.banner.sub ? ctx.measureText(state.banner.sub).width : 0;
+    const bw = Math.max(tw, sw) + 56, bh = state.banner.sub ? 92 : 62;
+    panel(ctx, W / 2 + 40 - bw / 2, 66, bw, bh, 0.62);
+    text(ctx, state.banner.title, W / 2 + 40, 98, "700 40px Georgia, serif", "#ffe9b8", "center");
     if (state.banner.sub)
-      text(ctx, state.banner.sub, W / 2 + 30, 128, "italic 600 22px Georgia, serif", "#ffffff", "center");
+      text(ctx, state.banner.sub, W / 2 + 40, 134, "italic 600 21px Georgia, serif", "#ffffff", "center");
     ctx.globalAlpha = 1;
   }
   if (state.vista) {

@@ -187,7 +187,7 @@ export function drawTree(ctx, tree, thawed, time) {
   }
 }
 
-export function drawHouse(ctx, house, thawed, time) {
+export function drawHouse(ctx, house, thawed, time, dark = 0) {
   const { x, y, s } = house;
   shadow(ctx, x + 10 * s, y + 6, 44 * s, 13 * s);
   const walls = ["#e8d9b8", "#dfc4a0", "#e3e0d2", "#d9b48f"][Math.floor(house.hue * 4) % 4];
@@ -205,10 +205,24 @@ export function drawHouse(ctx, house, thawed, time) {
   }
   ctx.fillStyle = "#5d4030";
   ctx.fillRect(x - 8 * s, y - 30 * s, 16 * s, 32 * s);
-  const lit = thawed || Math.sin(time * 0.7 + house.seed * 30) > -0.4;
+  // Windows light up where people actually live again: thawed houses glow
+  // harder as dusk falls, frozen ones stay dark and cold-looking.
+  const lit = thawed || Math.sin(time * 0.7 + house.seed * 30) > 0.55;
+  if (lit && dark > 0.2) {
+    const g = ctx.createRadialGradient(x, y - 28 * s, 4, x, y - 28 * s, 62 * s);
+    g.addColorStop(0, `rgba(255,205,100,${0.4 * dark})`);
+    g.addColorStop(1, "rgba(255,205,100,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y - 28 * s, 62 * s, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.fillStyle = lit ? "#ffd76e" : "#40566b";
   ctx.fillRect(x - 26 * s, y - 34 * s, 13 * s, 13 * s);
   ctx.fillRect(x + 14 * s, y - 34 * s, 13 * s, 13 * s);
+  if (lit) {
+    ctx.strokeStyle = "rgba(93,64,48,0.8)"; ctx.lineWidth = 2 * s;
+    ctx.strokeRect(x - 26 * s, y - 34 * s, 13 * s, 13 * s);
+    ctx.strokeRect(x + 14 * s, y - 34 * s, 13 * s, 13 * s);
+  }
   if (thawed) { // chimney smoke only once a house is warm again
     ctx.fillStyle = "rgba(255,255,255,0.55)";
     for (let i = 0; i < 3; i++) {
@@ -234,16 +248,16 @@ export function drawRock(ctx, rock, thawed) {
   ctx.lineTo(x - 2 * s, y - 14 * s); ctx.closePath(); ctx.fill();
 }
 
-export function drawLamp(ctx, lamp, thawed, time) {
+export function drawLamp(ctx, lamp, thawed, time, dark = 0) {
   const { x, y } = lamp;
   ctx.strokeStyle = "#4c3a2a"; ctx.lineWidth = 5;
   ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 52); ctx.stroke();
-  const glow = thawed ? 0.85 : 0.35 + 0.1 * Math.sin(time * 6 + x);
-  const g = ctx.createRadialGradient(x, y - 58, 2, x, y - 58, 34);
+  const glow = (thawed ? 0.85 : 0.35 + 0.1 * Math.sin(time * 6 + x)) * (0.55 + dark * 0.75);
+  const g = ctx.createRadialGradient(x, y - 58, 2, x, y - 58, 34 + dark * 30);
   g.addColorStop(0, `rgba(255,205,100,${glow})`);
   g.addColorStop(1, "rgba(255,205,100,0)");
   ctx.fillStyle = g;
-  ctx.beginPath(); ctx.arc(x, y - 58, 34, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x, y - 58, 34 + dark * 30, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = "#ffcf6e";
   ctx.fillRect(x - 6, y - 66, 12, 15);
   ctx.strokeStyle = "#4c3a2a"; ctx.lineWidth = 2;

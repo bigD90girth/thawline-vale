@@ -268,10 +268,12 @@ export function drawWolf(ctx, wolf, time) {
 }
 
 // Villagers drift back to thawed villages; birds cross thawed sky. Small
-// signs that the transformation is lived in, not just painted.
-export function drawVillager(ctx, v, time) {
+// signs that the transformation is lived in, not just painted. At dusk they
+// carry lanterns and head for the campfire — you can watch a village decide
+// it is evening.
+export function drawVillager(ctx, v, time, dark = 0) {
   const step = Math.sin(time * 7 + v.seed * 30);
-  ctx.save(); ctx.translate(v.x, v.y); ctx.scale(v.face, 1);
+  ctx.save(); ctx.translate(v.x, v.y); ctx.scale(v.face * 1.32, 1.32);
   shadow(ctx, 0, 4, 15, 5);
   ctx.strokeStyle = "#4a3a2c"; ctx.lineWidth = 6; ctx.lineCap = "round";
   ctx.beginPath(); ctx.moveTo(-3, -20); ctx.lineTo(-3 + step * 7, 0); ctx.stroke();
@@ -285,7 +287,212 @@ export function drawVillager(ctx, v, time) {
   ctx.fillStyle = v.hat;
   ctx.beginPath(); ctx.ellipse(1, -66, 14, 5, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillRect(-7, -78, 16, 12);
+  // A basket of orchard fruit by day, a lit lantern once the light goes.
+  ctx.strokeStyle = "#4a3a2c"; ctx.lineWidth = 5; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(9, -42); ctx.lineTo(20, -28 + step * 3); ctx.stroke();
+  if (dark > 0.25) {
+    const lx = 23, ly = -24 + step * 3;
+    const g = ctx.createRadialGradient(lx, ly, 2, lx, ly, 34);
+    g.addColorStop(0, `rgba(255,205,100,${0.75 * dark + 0.2})`);
+    g.addColorStop(1, "rgba(255,205,100,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(lx, ly, 34, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#ffcf6e"; ctx.fillRect(lx - 5, ly - 7, 10, 13);
+    ctx.strokeStyle = "#4c3a2a"; ctx.lineWidth = 2; ctx.strokeRect(lx - 5, ly - 7, 10, 13);
+  } else {
+    ctx.fillStyle = "#a87f4a";
+    ctx.beginPath();
+    ctx.moveTo(13, -30 + step * 3); ctx.lineTo(29, -30 + step * 3);
+    ctx.lineTo(26, -16 + step * 3); ctx.lineTo(16, -16 + step * 3);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#e2543e";
+    for (const dx of [17, 22, 26]) {
+      ctx.beginPath(); ctx.arc(dx, -31 + step * 3, 3.4, 0, Math.PI * 2); ctx.fill();
+    }
+  }
   ctx.restore();
+}
+
+// Deer only graze where summer has actually returned. Head down, ears up,
+// white spots and a proper rack on the stag — readable at thumbnail size,
+// and their absence on the snow side is the point.
+export function drawDeer(ctx, deer, time) {
+  const graze = deer.grazing ? 0.75 + Math.sin(time * 0.9 + deer.seed * 20) * 0.25 : 0.15;
+  const step = deer.moving ? Math.sin(time * 8 + deer.seed * 30) : 0;
+  ctx.save(); ctx.translate(deer.x, deer.y); ctx.scale(deer.face * deer.s, deer.s);
+  shadow(ctx, 0, 6, 40, 10);
+  ctx.strokeStyle = "#7a5636"; ctx.lineWidth = 7; ctx.lineCap = "round";
+  for (const [lx, ph] of [[-26, 0], [-16, 1], [20, 1], [30, 0]]) {
+    ctx.beginPath();
+    ctx.moveTo(lx, -34);
+    ctx.lineTo(lx + (ph ? step : -step) * 9, -2);
+    ctx.stroke();
+  }
+  const body = ctx.createLinearGradient(0, -72, 0, -30);
+  body.addColorStop(0, "#b07c48"); body.addColorStop(1, "#8a5c30");
+  ctx.fillStyle = body;
+  ctx.beginPath(); ctx.ellipse(0, -52, 42, 23, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "rgba(255,244,220,0.85)";
+  for (let i = 0; i < 7; i++) {
+    ctx.beginPath();
+    ctx.arc(-28 + (i % 4) * 17, -62 + Math.floor(i / 4) * 16, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = "#f4ead2"; // white tail flag
+  ctx.beginPath(); ctx.ellipse(-43, -58, 7, 12, 0.5, 0, Math.PI * 2); ctx.fill();
+  // Neck and head swing down to graze, up to check for wolves.
+  const hx = 52 + graze * 16, hy = -84 + graze * 46;
+  ctx.strokeStyle = "#9a6a3e"; ctx.lineWidth = 15;
+  ctx.beginPath(); ctx.moveTo(32, -62); ctx.quadraticCurveTo(48, -78 + graze * 26, hx, hy + 8); ctx.stroke();
+  ctx.fillStyle = "#a8743f";
+  ctx.beginPath(); ctx.ellipse(hx + 8, hy, 17, 10, graze * 0.7, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#5d4030";
+  ctx.beginPath(); ctx.arc(hx + 23, hy + 4 + graze * 6, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#2e2119";
+  ctx.beginPath(); ctx.arc(hx + 6, hy - 4, 3, 0, Math.PI * 2); ctx.fill();
+  // Ears, and antlers on the stag.
+  ctx.fillStyle = "#8a5c30";
+  ctx.beginPath(); ctx.ellipse(hx - 4, hy - 12, 10, 4.5, -0.7, 0, Math.PI * 2); ctx.fill();
+  if (deer.stag) {
+    ctx.strokeStyle = "#6e5136"; ctx.lineWidth = 4;
+    for (const side of [-1, 1]) {
+      const bx = hx - 2 + side * 5, by = hy - 10;
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.quadraticCurveTo(bx - 8 + side * 6, by - 26, bx - 2 + side * 12, by - 42);
+      ctx.stroke();
+      ctx.lineWidth = 3;
+      for (const [tx, ty] of [[-6, -18], [-3, -30]]) {
+        ctx.beginPath();
+        ctx.moveTo(bx + tx + side * 4, by + ty);
+        ctx.lineTo(bx + tx + side * 14, by + ty - 12);
+        ctx.stroke();
+      }
+      ctx.lineWidth = 4;
+    }
+  }
+  ctx.restore();
+}
+
+// Rabbits work the village edges at dawn and dusk, all hop and ears.
+export function drawRabbit(ctx, rabbit, time) {
+  const hop = Math.abs(Math.sin(time * 6 + rabbit.seed * 40));
+  ctx.save();
+  ctx.translate(rabbit.x, rabbit.y - hop * 14);
+  ctx.scale(rabbit.face, 1);
+  shadow(ctx, 0, hop * 14 + 3, 15 - hop * 4, 4.5);
+  ctx.fillStyle = rabbit.colour;
+  ctx.beginPath(); ctx.ellipse(0, -11, 17, 11, -hop * 0.25, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(15, -19, 9, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath(); ctx.arc(-16, -15, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = rabbit.colour; ctx.lineWidth = 5; ctx.lineCap = "round";
+  for (const dx of [9, 15]) {
+    ctx.beginPath();
+    ctx.moveTo(dx, -26);
+    ctx.quadraticCurveTo(dx - 3 - hop * 5, -42, dx - 6 - hop * 8, -50);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#2e2119";
+  ctx.beginPath(); ctx.arc(18, -21, 2.2, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+// A village campfire: stones, logs, a kettle, and a pool of light that
+// matters more every minute after dusk. Frozen villages keep theirs cold.
+export function drawCampfire(ctx, fire, time, dark = 0) {
+  const { x, y } = fire;
+  if (dark > 0.15) {
+    const g = ctx.createRadialGradient(x, y - 18, 6, x, y - 18, 150);
+    g.addColorStop(0, `rgba(255,176,72,${0.34 * dark + 0.1})`);
+    g.addColorStop(1, "rgba(255,150,50,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y - 18, 150, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = "#8b8d94";
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.ellipse(x + Math.cos(a) * 30, y + Math.sin(a) * 11, 9, 6, a, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = "#5d4030"; ctx.lineWidth = 8; ctx.lineCap = "round";
+  for (const a of [0.4, 2.2, 4.0]) {
+    ctx.beginPath();
+    ctx.moveTo(x + Math.cos(a) * 24, y + Math.sin(a) * 8);
+    ctx.lineTo(x - Math.cos(a) * 10, y - 8 - Math.sin(a) * 4);
+    ctx.stroke();
+  }
+  const flick = Math.sin(time * 11 + x * 0.05) * 5;
+  ctx.fillStyle = "#ff8a2e";
+  ctx.beginPath();
+  ctx.moveTo(x - 17, y - 6);
+  ctx.quadraticCurveTo(x + flick, y - 62, x + 17, y - 6);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#ffd76e";
+  ctx.beginPath();
+  ctx.moveTo(x - 10, y - 6);
+  ctx.quadraticCurveTo(x - flick * 0.7, y - 44, x + 10, y - 6);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#fff3c8";
+  ctx.beginPath();
+  ctx.moveTo(x - 5, y - 6);
+  ctx.quadraticCurveTo(x + flick * 0.4, y - 28, x + 5, y - 6);
+  ctx.closePath(); ctx.fill();
+  // Sparks climb and die.
+  ctx.fillStyle = "rgba(255,190,90,0.95)";
+  for (let i = 0; i < 7; i++) {
+    const t = (time * 0.55 + i / 7 + fire.seed) % 1;
+    ctx.globalAlpha = 1 - t;
+    ctx.beginPath();
+    ctx.arc(x + Math.sin(i * 2.7 + time * 2.4) * (8 + t * 22), y - 34 - t * 66, 2.8 - t * 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // Kettle tripod over the flames.
+  ctx.strokeStyle = "#4c3a2a"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(x - 30, y + 2); ctx.lineTo(x, y - 74); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x + 30, y + 2); ctx.lineTo(x, y - 74); ctx.stroke();
+  ctx.fillStyle = "#33424f";
+  ctx.beginPath(); ctx.ellipse(x, y - 52, 13, 10, 0, 0, Math.PI * 2); ctx.fill();
+}
+
+// Market stall with a striped awning and crates of whatever the thaw grew.
+export function drawStall(ctx, stall, time) {
+  const { x, y } = stall;
+  shadow(ctx, x + 8, y + 6, 56, 13);
+  ctx.fillStyle = "#8a6238";
+  ctx.fillRect(x - 52, y - 34, 104, 36);
+  ctx.fillStyle = "#6b4a2f";
+  ctx.fillRect(x - 52, y - 34, 104, 8);
+  for (const dx of [-48, 44]) {
+    ctx.fillStyle = "#5d4030";
+    ctx.fillRect(x + dx, y - 96, 7, 64);
+  }
+  const cols = [stall.colour, "#f4ead2"];
+  for (let i = 0; i < 6; i++) {
+    ctx.fillStyle = cols[i % 2];
+    const sway = Math.sin(time * 3 + i) * 2;
+    ctx.beginPath();
+    ctx.moveTo(x - 60 + i * 20, y - 96);
+    ctx.lineTo(x - 40 + i * 20, y - 96);
+    ctx.lineTo(x - 36 + i * 20, y - 68 + sway);
+    ctx.lineTo(x - 56 + i * 20, y - 68 + sway);
+    ctx.closePath(); ctx.fill();
+  }
+  // Crates of fruit and seed sacks on the counter.
+  const goods = ["#e2543e", "#f2b33d", "#7ab45e", "#f28bb4"];
+  for (let c = 0; c < 4; c++) {
+    const cx = x - 42 + c * 26;
+    ctx.fillStyle = "#b08a54";
+    ctx.fillRect(cx, y - 48, 22, 15);
+    ctx.fillStyle = goods[c];
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.arc(cx + 5 + (i % 2) * 11, y - 50 - Math.floor(i / 2) * 7, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 }
 
 export function drawBird(ctx, bird, time) {

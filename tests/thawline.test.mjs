@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { REGIONS, LANDMARKS, TASKS, ROUTE, terrainAt, regionAt, landmark, scatter } from "../game/src/data.js";
 import { ThawGrid, speedFactor, canEnter } from "../game/src/thaw.js";
+import { dayPhase, weatherAt, nightDrain, HERDS, WARRENS, VILLAGES, DAY_LENGTH } from "../game/src/living.js";
 
 test("the counts on the tin are the counts in the world", () => {
   assert.equal(REGIONS.length, 5);
@@ -112,4 +113,56 @@ test("every task gate is one the game can actually open", () => {
     assert.ok(["any", "thawed", "boat", "sled"].includes(task.needs), task.id);
   assert.ok(TASKS.some((t) => t.needs === "boat"), "the mill wants a boat arrival");
   assert.ok(TASKS.filter((t) => t.needs === "thawed").length >= 4);
+});
+
+test("the day turns: noon is clear, dusk falls, night is darkest", () => {
+  const noon = dayPhase(DAY_LENGTH * 0.3);
+  const dusk = dayPhase(DAY_LENGTH * 0.66);
+  const night = dayPhase(DAY_LENGTH * 0.8);
+  assert.equal(noon.darkness, 0);
+  assert.equal(noon.label, "day");
+  assert.equal(dusk.label, "dusk");
+  assert.ok(dusk.darkness > 0.35 && dusk.darkness < night.darkness);
+  assert.ok(night.darkness > 0.75 && night.isNight);
+  // The cycle wraps cleanly into the next day.
+  assert.equal(dayPhase(DAY_LENGTH * 2.3).label, "day");
+  assert.ok(dayPhase(DAY_LENGTH * 0.04).darkness < night.darkness);
+});
+
+test("night cold taxes warmth harder than noon", () => {
+  assert.equal(nightDrain(0), 1);
+  assert.ok(nightDrain(0.82) > 1.7);
+  assert.ok(nightDrain(0.5) > nightDrain(0.2));
+});
+
+test("weather reads the ground: snow on frozen, summer on thawed", () => {
+  for (let region = 0; region < 5; region++)
+    for (let front = 0; front < 24; front++) {
+      const elapsed = front * 45 + 3;
+      const frozen = weatherAt(region, elapsed, 0);
+      const thawed = weatherAt(region, elapsed, 1);
+      assert.ok(["snowfall", "storm", "calm-cold"].includes(frozen.kind), frozen.kind);
+      assert.ok(["petals", "shower", "clear"].includes(thawed.kind), thawed.kind);
+      // Deterministic: the same front never rerolls between frames.
+      assert.deepEqual(weatherAt(region, elapsed + 20, 0), frozen);
+    }
+  // Storms belong to the high frozen regions only.
+  let sawStorm = false;
+  for (let front = 0; front < 40; front++)
+    if (weatherAt(4, front * 45, 0).kind === "storm") sawStorm = true;
+  assert.ok(sawStorm);
+  for (let front = 0; front < 40; front++)
+    assert.notEqual(weatherAt(0, front * 45, 0).kind, "storm");
+});
+
+test("life returns to real places: herds, warrens and villages in the vale", () => {
+  assert.equal(VILLAGES.length, 5);
+  assert.ok(HERDS.length >= 5 && WARRENS.length >= 4);
+  for (const spot of [...HERDS, ...WARRENS, ...VILLAGES])
+    assert.ok(spot.x > 0 && spot.x < 3800 && spot.y > 0 && spot.y < 2400);
+  // Animals graze and burrow on land, never in the lake.
+  for (const spot of [...HERDS, ...WARRENS])
+    assert.notEqual(terrainAt(spot.x, spot.y), "lake");
+  // Every region gets a village to come home to.
+  assert.equal(new Set(VILLAGES.map((v) => regionAt(v.x))).size, 5);
 });

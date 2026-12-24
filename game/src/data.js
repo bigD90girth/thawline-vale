@@ -101,15 +101,17 @@ export function seeded(seed) {
 export function scatter() {
   const rnd = seeded(20261224);
   const trees = [], rocks = [], houses = [], reeds = [], flowers = [], lamps = [];
-  for (let i = 0; i < 1250; i++) {
+  for (let i = 0; i < 1900; i++) {
     const x = 60 + rnd() * (WORLD.w - 120), y = 90 + rnd() * (WORLD.h - 180);
     const t = terrainAt(x, y);
     if (t === "lake" || t === "river" || t === "road") continue;
     // Keep the old road and every landmark in a clearing: the route ribbon
     // and the named places must read at a glance, not hide under canopy.
-    if (distToRoute(x, y) < 118) continue;
-    if (LANDMARKS.some((lm) => Math.hypot(x - lm.x, y - lm.y) < 150)) continue;
-    if (trees.some((o) => Math.hypot(x - o.x, y - o.y) < 74)) continue;
+    // Spacing is tight enough that the frozen half reads as a real winter
+    // forest, not scattered sticks on blank snow.
+    if (distToRoute(x, y) < 112) continue;
+    if (LANDMARKS.some((lm) => Math.hypot(x - lm.x, y - lm.y) < 146)) continue;
+    if (trees.some((o) => Math.hypot(x - o.x, y - o.y) < 64)) continue;
     const orchard = t === "orchard";
     const pineBias = x < 1900 ? 0.85 : 0.35;
     trees.push({ x, y, s: 0.62 + rnd() * 0.55, kind: orchard ? "orchard" : rnd() < pineBias ? "pine" : "leaf", seed: rnd() });
@@ -118,7 +120,7 @@ export function scatter() {
   for (let row = 0; row < 6; row++)
     for (let col = 0; col < 9; col++)
       trees.push({ x: 2380 + col * 78 + (row % 2) * 34, y: 760 + row * 148, s: 0.78, kind: "orchard", seed: (row * 9 + col) / 54 });
-  for (let i = 0; i < 260; i++) {
+  for (let i = 0; i < 360; i++) {
     const x = 40 + rnd() * (WORLD.w - 80), y = 60 + rnd() * (WORLD.h - 120);
     if (terrainAt(x, y) === "lake") continue;
     rocks.push({ x, y, s: 0.5 + rnd() * 1.3, seed: rnd() });

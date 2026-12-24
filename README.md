@@ -46,6 +46,19 @@ country and always recovering near the orb, so the rope between you and
 the Thawheart is also a lifeline. Wolves know it too. They scatter from
 the orb's glow and snap at you when you stray from it.
 
+The vale lives where it thaws. Villagers come home to villages with a
+market stall and a campfire, deer graze the orchard terraces, rabbits work
+the road edges, and none of them will set foot on frozen ground — so the
+country behind you fills up with life while the country ahead stays empty
+and wolf-haunted. The day turns while you haul, too. Dawn is clear and
+busy, dusk lights every window and lantern on the thawed side and brings
+the fireflies out, and night is properly dark and properly cold: warmth
+drains faster after dark, villagers gather in around their fires, and the
+Thawheart's glow is the warmest thing for miles. Weather reads the ground
+under it. The same front is a snow squall on the frozen side of the line
+and a drift of petals, or a warm shower, on the thawed side, and you can
+stand on the line and watch both at once.
+
 Press M for the parchment map. It paints thawed ground green and frozen
 ground pale from the same grid the world uses, draws the old road and the
 golden thaw front, and pins all twelve landmarks by name, so it never lies
@@ -86,8 +99,9 @@ regions, twelve landmarks, nine tasks, the old road, and the terrain maths.
 `thaw.js` is the signature mechanic, the persistent thaw grid and the
 speed table where sled, boat and boots flip with the season. `terrain.js`
 paints ground, route ribbon, trees, houses and every landmark.
-`actors.js` draws the hauler, the Thawheart, sled, boat, wolves, villagers
-and birds. `map.js` draws the parchment map and the corner minimap from
+`actors.js` draws the hauler, the Thawheart, sled, boat, wolves, villagers,
+deer, rabbits, campfires and market stalls. `living.js` holds the turning
+day, the ground-reading weather, and where life returns to. `map.js` draws the parchment map and the corner minimap from
 the same grid. `vista.js` is the first-person view east. `hud.js` holds
 the title, counts, region ramp, warmth and task ledger. `audio.js` is the
 procedural sound, and `main.js` ties state, input, tasks, vehicles,

@@ -6,7 +6,8 @@
 import { WORLD, REGIONS, LANDMARKS, TASKS, landmark, regionAt, terrainAt, scatter } from "./data.js";
 import { ThawGrid, speedFactor, canEnter } from "./thaw.js";
 import { drawGround, drawTree, drawHouse, drawRock, drawLamp, drawLandmark, drawReeds, drawFlowers } from "./terrain.js";
-import { drawOrb, drawRope, drawPlayer, drawSled, drawBoat, drawWolf, drawVillager, drawBird } from "./actors.js";
+import { drawOrb, drawRope, drawPlayer, drawSled, drawBoat, drawWolf, drawVillager, drawBird, drawDeer, drawRabbit, drawCampfire, drawStall } from "./actors.js";
+import { dayPhase, weatherAt, nightDrain, HERDS, WARRENS, VILLAGES } from "./living.js";
 import { drawMapScreen, drawMinimap } from "./map.js";
 import { drawVista } from "./vista.js";
 import { drawHud } from "./hud.js";
@@ -29,7 +30,8 @@ const state = {
   region: 0, mapOpen: false, vista: false, showHelp: true,
   banner: null, prompt: null, marker: null,
   won: false, wonDismissed: false, hurtCooldown: 0, stepTimer: 0, saveTimer: 0,
-  wolves: [], villagers: [], birds: [],
+  wolves: [], villagers: [], birds: [], deer: [], rabbits: [], fires: [], stalls: [],
+  lastPhase: "day",
 };
 
 function banner(title, sub = "", seconds = 3.6) {
@@ -55,16 +57,38 @@ function spawnCritters() {
     { x: 3220, y: 1300, face: -1, seed: 0.8, angry: false, home: [3220, 1280] },
     { x: 3380, y: 980, face: -1, seed: 0.1, angry: false, home: [3380, 1000] },
   ];
-  const villages = [[560, 1560], [1180, 880], [2050, 880], [2660, 1580], [3300, 1420]];
   const colours = ["#3e7a8a", "#a8503c", "#5f8a4e", "#7a5a9e", "#c98a2e"];
-  state.villagers = villages.flatMap(([vx, vy], vi) =>
-    [0, 1, 2].map((i) => ({
-      x: vx + (i - 1) * 90, y: vy + 60 + i * 26, face: i % 2 ? -1 : 1,
+  state.villagers = VILLAGES.flatMap((village, vi) =>
+    [0, 1, 2, 3].map((i) => ({
+      x: village.x + (i - 1.5) * 84, y: village.y + 64 + i * 24, face: i % 2 ? -1 : 1,
       seed: vi * 0.37 + i * 0.21, colour: colours[(vi + i) % 5], hat: colours[(vi + i + 2) % 5],
-      home: [vx, vy + 70], phase: vi + i * 2.1,
+      home: [village.x, village.y + 76], phase: vi + i * 2.1,
     })));
   state.birds = Array.from({ length: 9 }, (_, i) => ({
     x: 300 + i * 260, y: 420 + (i % 4) * 130, seed: i / 9,
+  }));
+  // Life that waits for the thaw: deer herds, rabbit warrens, and a campfire
+  // + market stall per village. All of it only shows on thawed ground, so
+  // pushing the line visibly repopulates the vale behind you.
+  state.deer = HERDS.flatMap((herd, hi) =>
+    [0, 1, 2].map((i) => ({
+      x: herd.x + (i - 1) * 118, y: herd.y + (i % 2) * 64 - 20,
+      face: i === 1 ? -1 : 1, seed: hi * 0.31 + i * 0.17,
+      s: i === 0 ? 1.12 : 0.86 + i * 0.08, stag: i === 0,
+      grazing: i !== 1, moving: false, home: [herd.x, herd.y], phase: hi * 1.7 + i * 2.3,
+    })));
+  const rabbitColours = ["#b8a894", "#8d7a68", "#d8cbb8", "#6e5c4c"];
+  state.rabbits = WARRENS.flatMap((warren, wi) =>
+    [0, 1, 2].map((i) => ({
+      x: warren.x + (i - 1) * 72, y: warren.y + i * 30, face: i % 2 ? -1 : 1,
+      seed: wi * 0.43 + i * 0.29, colour: rabbitColours[(wi + i) % 4],
+      home: [warren.x, warren.y + 26], phase: wi * 2.1 + i * 1.9,
+    })));
+  state.fires = VILLAGES.map((village, vi) => ({
+    x: village.x + 26, y: village.y + 118, seed: vi * 0.23,
+  }));
+  state.stalls = VILLAGES.map((village, vi) => ({
+    x: village.x - 128, y: village.y + 96, colour: colours[vi % 5],
   }));
 }
 
@@ -76,14 +100,35 @@ function applyShot(name) {
   state.showHelp = false;
   const done = (n) => state.tasks.forEach((t, i) => (t.done = i < n));
   if (name === "cover") {
+    // Dusk on the line itself: the front runs diagonally through the middle
+    // of the frame, the hauler stepping into snow with the orb still on
+    // green ground, a lit village campfire and grazing deer behind, the
+    // Howling Pass and its wolves ahead. Half summer, half winter, lived in.
     state.thaw = new ThawGrid();
-    state.thaw.thawDiagonal(3290);
+    state.thaw.thawDiagonal(3200, 0.3);
     done(7);
-    Object.assign(state.player, { x: 2720, y: 1150, face: 1, angle: -0.12, mode: "foot", warmth: 86, speed: 60 });
-    state.orb = { x: 2538, y: 1162 };
-    state.camera = { x: 3005, y: 820, zoom: 0.68, zoomTarget: 0.68 };
-    state.region = 3; state.elapsed = 360; state.day = 3;
-    banner("PUSH THE THAW LINE", "blossom behind you · snow ahead", 999);
+    Object.assign(state.player, { x: 2890, y: 1130, face: 1, angle: -0.12, mode: "foot", warmth: 86, speed: 60 });
+    state.orb = { x: 2672, y: 1082 };
+    state.camera = { x: 2850, y: 940, zoom: 0.8, zoomTarget: 0.8 };
+    state.region = 3; state.elapsed = 452; state.day = 3; // dusk, day 3
+    // The Orchard Steps village, home again: campfire, stall, lanterns.
+    state.fires[3] = { x: 2484, y: 1312, seed: 0.69 };
+    state.stalls[3] = { x: 2296, y: 1308, colour: "#a8503c" };
+    const homeSpots = [[2362, 1346], [2528, 1338], [2398, 1372], [2492, 1376]];
+    homeSpots.forEach(([vx, vy], i) => {
+      Object.assign(state.villagers[12 + i], { x: vx, y: vy, face: i % 2 ? -1 : 1 });
+    });
+    // Deer graze the blossom terraces; rabbits work the road edge.
+    [[2522, 818], [2642, 884], [2436, 924]].forEach(([dx, dy], i) => {
+      Object.assign(state.deer[9 + i], { x: dx, y: dy, face: i === 1 ? -1 : 1, grazing: i !== 1 });
+    });
+    [[2388, 1146], [2472, 1188], [2326, 1210]].forEach(([rx, ry], i) => {
+      Object.assign(state.rabbits[6 + i], { x: rx, y: ry, face: 1 });
+    });
+    // Wolves hold the snow side of the pass.
+    Object.assign(state.wolves[2], { x: 3096, y: 1226, face: -1, angry: true });
+    Object.assign(state.wolves[3], { x: 3318, y: 1064, face: -1, angry: false });
+    banner("PUSH THE THAW LINE", "villagers home behind you · wolves in the snow ahead", 999);
   } else if (name === "map") {
     state.thaw = new ThawGrid();
     state.thaw.thawDiagonal(2650);
@@ -261,6 +306,16 @@ function update(dt) {
   if (state.showHelp || state.mapOpen) return;
   state.elapsed += dt;
   state.day = 1 + Math.floor(state.elapsed / 170);
+  // The day turning is an event, not a tint: dusk lights the villages and
+  // makes the cold meaner, dawn gives the vale back.
+  const phase = dayPhase(state.elapsed);
+  if (phase.label !== state.lastPhase) {
+    if (phase.label === "dusk")
+      banner("🌆 DUSK FALLS ON THE VALE", "lamps lit where it has thawed · night cold drains warmth faster", 3.6);
+    else if (phase.label === "dawn")
+      banner("🌅 DAWN", "deer on the terraces, villagers about their day — haul on", 3.2);
+    state.lastPhase = phase.label;
+  }
   const p = state.player;
   let ix = 0, iy = 0;
   if (keys.has("KeyA") || keys.has("ArrowLeft")) ix -= 1;
@@ -321,7 +376,8 @@ function update(dt) {
   }
   // Warmth: the cold taxes you by region, the orb and thawed ground repay.
   const orbDist = Math.hypot(p.x - state.orb.x, p.y - state.orb.y);
-  let warmthDelta = -region.drain * (thawedHere ? 0.22 : 1) * (1 + region.wind * 0.35);
+  let warmthDelta = -region.drain * (thawedHere ? 0.22 : 1) * (1 + region.wind * 0.35)
+    * nightDrain(dayPhase(state.elapsed).darkness);
   if (orbDist < ORB_RADIUS * 0.95) warmthDelta += 5.2;
   if (thawedHere) warmthDelta += 1.6;
   p.warmth = Math.max(0, Math.min(100, p.warmth + warmthDelta * dt));
@@ -385,10 +441,38 @@ function updateCritters(dt) {
       sfx.wolf();
     }
   }
+  const dark = dayPhase(state.elapsed).darkness;
   for (const v of state.villagers) {
-    v.x = v.home[0] + Math.sin(state.time * 0.24 + v.phase) * 150;
-    v.y = v.home[1] + Math.sin(state.time * 0.41 + v.phase * 1.7) * 44;
+    // By day they range the village; as dark falls the wander shrinks and
+    // they gather in toward home and the campfire, lanterns out.
+    const range = 150 * (1 - dark * 0.72);
+    v.x = v.home[0] + Math.sin(state.time * 0.24 + v.phase) * range;
+    v.y = v.home[1] + Math.sin(state.time * 0.41 + v.phase * 1.7) * 44 * (1 - dark * 0.5);
     v.face = Math.cos(state.time * 0.24 + v.phase) > 0 ? 1 : -1;
+  }
+  for (const deer of state.deer) {
+    // Herds drift around their meadow, graze, and shy away from the orb's
+    // glow and a hauler who walks straight at them.
+    const shy = Math.hypot(p.x - deer.x, p.y - deer.y) < 190
+      || Math.hypot(state.orb.x - deer.x, state.orb.y - deer.y) < 170;
+    deer.moving = shy;
+    deer.grazing = !shy && Math.sin(state.time * 0.35 + deer.phase) > -0.25;
+    const wanderX = deer.home[0] + Math.sin(state.time * 0.11 + deer.phase) * 170;
+    const wanderY = deer.home[1] + Math.cos(state.time * 0.09 + deer.phase * 1.4) * 76;
+    const tx = shy ? deer.x + (deer.x - p.x) : wanderX;
+    const ty = shy ? deer.y + (deer.y - p.y) * 0.6 : wanderY;
+    const dx = tx - deer.x, dy = ty - deer.y, d = Math.hypot(dx, dy) || 1;
+    const speed = shy ? 215 : 34;
+    if (d > 14) {
+      deer.x += (dx / d) * speed * dt;
+      deer.y += (dy / d) * speed * dt;
+      if (Math.abs(dx) > 8) deer.face = dx > 0 ? 1 : -1;
+    }
+  }
+  for (const rabbit of state.rabbits) {
+    rabbit.x = rabbit.home[0] + Math.sin(state.time * 0.5 + rabbit.phase) * 130;
+    rabbit.y = rabbit.home[1] + Math.sin(state.time * 0.83 + rabbit.phase * 1.6) * 40;
+    rabbit.face = Math.cos(state.time * 0.5 + rabbit.phase) > 0 ? 1 : -1;
   }
   for (const bird of state.birds) {
     bird.x += 46 * dt;
@@ -429,10 +513,17 @@ function render() {
     if (inView(tree.x, tree.y)) drawables.push({ y: tree.y, draw: () => drawTree(ctx, tree, thaw.isThawed(tree.x, tree.y), time) });
   for (const rock of scenery.rocks)
     if (inView(rock.x, rock.y)) drawables.push({ y: rock.y, draw: () => drawRock(ctx, rock, thaw.isThawed(rock.x, rock.y)) });
+  const dark = dayPhase(state.elapsed).darkness;
   for (const house of scenery.houses)
-    if (inView(house.x, house.y)) drawables.push({ y: house.y, draw: () => drawHouse(ctx, house, thaw.isThawed(house.x, house.y), time) });
+    if (inView(house.x, house.y)) drawables.push({ y: house.y, draw: () => drawHouse(ctx, house, thaw.isThawed(house.x, house.y), time, dark) });
   for (const lamp of scenery.lamps)
-    if (inView(lamp.x, lamp.y)) drawables.push({ y: lamp.y, draw: () => drawLamp(ctx, lamp, thaw.isThawed(lamp.x, lamp.y), time) });
+    if (inView(lamp.x, lamp.y)) drawables.push({ y: lamp.y, draw: () => drawLamp(ctx, lamp, thaw.isThawed(lamp.x, lamp.y), time, dark) });
+  for (const stall of state.stalls)
+    if (inView(stall.x, stall.y) && thaw.isThawed(stall.x, stall.y))
+      drawables.push({ y: stall.y, draw: () => drawStall(ctx, stall, time) });
+  for (const fire of state.fires)
+    if (inView(fire.x, fire.y) && thaw.isThawed(fire.x, fire.y))
+      drawables.push({ y: fire.y - 2, draw: () => drawCampfire(ctx, fire, time, dark) });
   for (const reed of scenery.reeds)
     if (inView(reed.x, reed.y, 70)) drawables.push({ y: reed.y, draw: () => drawReeds(ctx, reed, thaw.isThawed(reed.x, reed.y), time) });
   for (const lm of LANDMARKS) {
@@ -448,7 +539,13 @@ function render() {
     drawables.push({ y: 1420, draw: () => drawSled(ctx, 360, 1420, 1, time) });
   for (const v of state.villagers)
     if (inView(v.x, v.y, 90) && thaw.isThawed(v.x, v.y))
-      drawables.push({ y: v.y, draw: () => drawVillager(ctx, v, time) });
+      drawables.push({ y: v.y, draw: () => drawVillager(ctx, v, time, dark) });
+  for (const deer of state.deer)
+    if (inView(deer.x, deer.y, 110) && thaw.isThawed(deer.x, deer.y))
+      drawables.push({ y: deer.y, draw: () => drawDeer(ctx, deer, time) });
+  for (const rabbit of state.rabbits)
+    if (inView(rabbit.x, rabbit.y, 70) && thaw.isThawed(rabbit.x, rabbit.y))
+      drawables.push({ y: rabbit.y, draw: () => drawRabbit(ctx, rabbit, time) });
   for (const wolf of state.wolves)
     if (inView(wolf.x, wolf.y, 120))
       drawables.push({ y: wolf.y, draw: () => drawWolf(ctx, wolf, time) });
@@ -482,9 +579,10 @@ function render() {
     }
   }
   for (const bird of state.birds)
-    if (inView(bird.x, bird.y, 60) && thaw.warmthAt(bird.x, bird.y) > 0.35)
+    if (dark < 0.35 && inView(bird.x, bird.y, 60) && thaw.warmthAt(bird.x, bird.y) > 0.35)
       drawBird(ctx, bird, time);
   ctx.restore();
+  drawDayNight(ctx, state);
   drawWeather(ctx, state);
   // Cold closes in as warmth falls: frost creeping from the screen edges.
   if (state.player.warmth < 42) {
@@ -517,23 +615,107 @@ function drawMarker(ctx, marker, time) {
   ctx.closePath(); ctx.fill();
 }
 
-// Snow where the vale is frozen, petals where it has thawed — weather that
-// reports the state of the ground under you.
+// Dusk and night pour over the whole vale, but the thawed side fights back
+// with lamplight: campfires, lit windows and the Thawheart keep their warm
+// pools while the frozen half goes blue and starry. One frame, two worlds,
+// and now two times of day as well.
+function drawDayNight(ctx, state) {
+  const { darkness } = dayPhase(state.elapsed);
+  if (darkness < 0.04) return;
+  const cam = state.camera;
+  const toScreen = (x, y) => [
+    W / 2 + (x - cam.x) * cam.zoom,
+    H / 2 + (y - cam.y) * cam.zoom,
+  ];
+  // Cold blue wash, deeper toward the frozen east.
+  const wash = ctx.createLinearGradient(0, 0, W, H * 0.4);
+  wash.addColorStop(0, `rgba(30,32,84,${darkness * 0.3})`);
+  wash.addColorStop(1, `rgba(16,24,70,${darkness * 0.46})`);
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, W, H);
+  // Stars and a crescent moon once it is properly dark.
+  if (darkness > 0.3) {
+    for (let i = 0; i < 70; i++) {
+      const sx = ((i * 173) % W) + Math.sin(i * 7.3) * 22;
+      const sy = ((i * 97) % 330) + 12;
+      const tw = 0.45 + 0.55 * Math.abs(Math.sin(state.time * 1.7 + i * 1.31));
+      ctx.fillStyle = `rgba(255,250,224,${(darkness - 0.25) * tw})`;
+      ctx.beginPath(); ctx.arc(sx, sy, i % 9 === 0 ? 2.4 : 1.4, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  // Warm pools survive the wash: the orb first, then every lit campfire.
+  const [ox, oy] = toScreen(state.orb.x, state.orb.y - 34);
+  const og = ctx.createRadialGradient(ox, oy, 8, ox, oy, 230 * cam.zoom + 60);
+  og.addColorStop(0, `rgba(255,196,92,${0.34 * darkness + 0.1})`);
+  og.addColorStop(1, "rgba(255,170,70,0)");
+  ctx.fillStyle = og;
+  ctx.beginPath(); ctx.arc(ox, oy, 230 * cam.zoom + 60, 0, Math.PI * 2); ctx.fill();
+  for (const fire of state.fires) {
+    if (!state.thaw.isThawed(fire.x, fire.y)) continue;
+    const [fx, fy] = toScreen(fire.x, fire.y - 20);
+    if (fx < -160 || fx > W + 160 || fy < -160 || fy > H + 160) continue;
+    const fg = ctx.createRadialGradient(fx, fy, 6, fx, fy, 150 * cam.zoom + 30);
+    fg.addColorStop(0, `rgba(255,176,72,${0.3 * darkness + 0.06})`);
+    fg.addColorStop(1, "rgba(255,150,50,0)");
+    ctx.fillStyle = fg;
+    ctx.beginPath(); ctx.arc(fx, fy, 150 * cam.zoom + 30, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+// Weather reports the ground under each flake, not just under you: snow
+// streaks on the frozen side of the front, petals by day and fireflies by
+// dusk on the thawed side, a warm shower when the front rolls that way.
+// The split runs exactly along the thaw line in the same frame.
 function drawWeather(ctx, state) {
-  const warm = state.thaw.warmthAt(state.player.x, state.player.y);
   const wind = REGIONS[state.region].wind;
-  for (let i = 0; i < 80; i++) {
+  const { darkness } = dayPhase(state.elapsed);
+  const cam = state.camera;
+  const thawedWeather = weatherAt(state.region, state.elapsed, 1);
+  const frozenWeather = weatherAt(state.region, state.elapsed, 0);
+  const count = Math.round(95 * Math.max(thawedWeather.intensity, frozenWeather.intensity));
+  for (let i = 0; i < count; i++) {
     const speed = 46 + (i % 5) * 17 + wind * 60;
     const x = ((i * 197 + state.time * speed * (0.6 + wind * 0.5)) % (W + 60)) - 30;
     const y = ((i * 149 + state.time * (38 + (i % 4) * 15)) % (H + 40)) - 20;
-    if (warm > 0.55) {
-      ctx.fillStyle = "rgba(255,196,220,0.85)";
-      ctx.beginPath();
-      ctx.ellipse(x, y, 5, 3, state.time * 2 + i, 0, Math.PI * 2);
-      ctx.fill();
+    const worldX = cam.x + (x - W / 2) / cam.zoom;
+    const worldY = cam.y + (y - H / 2) / cam.zoom;
+    const warm = state.thaw.warmthAt(worldX, worldY);
+    if (warm > 0.5) {
+      if (thawedWeather.kind === "shower") {
+        ctx.strokeStyle = "rgba(190,228,250,0.75)";
+        ctx.lineWidth = 2.2; ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(x, y); ctx.lineTo(x - 5 - wind * 4, y + 17);
+        ctx.stroke();
+      } else if (darkness > 0.3) {
+        // Fireflies: slow green-gold pulses over thawed ground at dusk.
+        const pulse = 0.35 + 0.65 * Math.abs(Math.sin(state.time * 2.1 + i * 1.73));
+        const fx = x + Math.sin(state.time * 0.9 + i * 2.4) * 16;
+        const fy = y + Math.cos(state.time * 0.7 + i * 1.9) * 10;
+        const g = ctx.createRadialGradient(fx, fy, 0.5, fx, fy, 11);
+        g.addColorStop(0, `rgba(220,255,150,${0.9 * pulse})`);
+        g.addColorStop(1, "rgba(180,240,110,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(fx, fy, 11, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.fillStyle = "rgba(255,196,220,0.88)";
+        ctx.beginPath();
+        ctx.ellipse(x, y, 5.4, 3.2, state.time * 2 + i, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else {
-      ctx.fillStyle = `rgba(255,255,255,${0.55 + warm * 0.3})`;
-      ctx.beginPath(); ctx.arc(x, y, 2 + (i % 3), 0, Math.PI * 2); ctx.fill();
+      // Snow, streaked sideways when the high regions storm.
+      const storm = frozenWeather.kind === "storm";
+      ctx.strokeStyle = `rgba(255,255,255,${storm ? 0.62 : 0.5})`;
+      ctx.lineWidth = storm ? 2.6 : 2;
+      ctx.lineCap = "round";
+      const lean = storm ? 9 + wind * 5 : 3 + wind * 3;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - lean, y + (storm ? 8 : 6));
+      ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,0.92)";
+      ctx.beginPath(); ctx.arc(x, y, 2 + (i % 3) * 0.8, 0, Math.PI * 2); ctx.fill();
     }
   }
 }
