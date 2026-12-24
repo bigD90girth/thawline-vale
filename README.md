@@ -1,0 +1,99 @@
+# THAWLINE VALE
+
+[![make.fun bounty](https://make.fun/badge/best-open-world-game-20261224-0000.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000)
+[![rank](https://make.fun/badge/best-open-world-game-20261224-0000/bigD90girth/thawline-vale/rank.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000)
+[![reward](https://make.fun/badge/best-open-world-game-20261224-0000/bigD90girth/thawline-vale/reward.svg)](https://make.fun/bounty/best-open-world-game-20261224-0000)
+
+Entered in the make.fun bounty at
+https://make.fun/bounty/best-open-world-game-20261224-0000 — play it in the
+browser at https://bigd90girth.github.io/thawline-vale/game/
+
+Haul a little sun across a frozen vale. Wherever its warmth passes, the
+world changes for good.
+
+5 regions · 12 landmarks · 9 tasks · 3 ways to cross
+
+The vale froze in the middle of summer, and you are the one dragging summer
+back. The Thawheart is a caged orb of sunlight on a rope. It melts a circle
+around itself as you haul it, and the melt stays melted. That one rule
+rewrites every route you take. The lake you sledded across in the morning
+is open water by afternoon, so you sail back. The snow road turns to packed
+earth and grass. Hush Falls stops being a wall of icicles and starts being
+a river again, and the mill wheel down in Millrace finally turns. The
+orchard terraces break into blossom. The ice bridge behind you is just
+river now. Nothing refreezes while you play, so the map you finish with is
+one you made by walking.
+
+You cross the vale three ways, and the season decides which one works. On
+foot you can go anywhere, slowly, and wading thawed water is miserable. A
+sled flies over ice and snow road and drags through grass. A boat only
+floats once the water has melted, and then it is the fastest thing in the
+vale. Press F where a crossing makes sense and the game offers it.
+
+Nine tasks pull you east along the old road: relight the First Beacon,
+wake the Pale Lighthouse, open Pinefall Gate, empty Wolf Hollow, free the
+falls, sail to the mill wheel, ferry seed to the orchard, ring the terrace
+bell, and light the Sunspire at the far end of the storm pass. Most of
+them refuse to complete until the ground under them has thawed, which is
+the game in miniature. You cannot tick the list. You have to carry the
+weather there first.
+
+The five regions get meaner as you go. Frostmere Lake is calm. Pinefall
+adds gusts. Millrace drains your warmth faster, Orchard Steps sends wolves
+out at dusk, and Sunspire is a storm pass where the wind shoves you
+sideways and the cold bites hard. Your warmth is always draining in frozen
+country and always recovering near the orb, so the rope between you and
+the Thawheart is also a lifeline. Wolves know it too. They scatter from
+the orb's glow and snap at you when you stray from it.
+
+Press M for the parchment map. It paints thawed ground green and frozen
+ground pale from the same grid the world uses, draws the old road and the
+golden thaw front, and pins all twelve landmarks by name, so it never lies
+about where summer has reached. Press C to drop to the hauler's eyes: a
+first-person vista down the road, blossom on the thawed side, snow on the
+other, the Sunspire on the horizon and the orb glowing at your feet.
+Click anywhere to drop a route marker and walk to it.
+
+## Controls
+
+- WASD or arrow keys to move, Shift to hurry
+- Mouse click sets a route marker
+- E to do the task you are standing at
+- F to take the sled, launch the boat, or step off
+- C for the first-person vista, M for the map, Esc to close either
+- R to refreeze the vale and start over, P for sound on or off
+
+Your thaw line is saved in the browser, so leaving and coming back picks
+up exactly where the melt stopped.
+
+## Running it
+
+Plain static files, no build step, no network requests. Serve the folder
+and open it:
+
+    node serve.ts
+    # then open http://localhost:8080
+
+Sound is procedural WebAudio — wind that rises by region, ice giving way,
+a bell for the terrace — so there are no audio files either. Everything on
+screen is drawn in code: the vale, the hauler, the orb, the wolves, the
+blossom.
+
+## Source layout
+
+Each file in `game/src/` has one job. `data.js` is the vale itself: five
+regions, twelve landmarks, nine tasks, the old road, and the terrain maths.
+`thaw.js` is the signature mechanic, the persistent thaw grid and the
+speed table where sled, boat and boots flip with the season. `terrain.js`
+paints ground, route ribbon, trees, houses and every landmark.
+`actors.js` draws the hauler, the Thawheart, sled, boat, wolves, villagers
+and birds. `map.js` draws the parchment map and the corner minimap from
+the same grid. `vista.js` is the first-person view east. `hud.js` holds
+the title, counts, region ramp, warmth and task ledger. `audio.js` is the
+procedural sound, and `main.js` ties state, input, tasks, vehicles,
+wolves and the camera together.
+
+Tests for the pure rules live in `tests/` and run with
+`node --test tests/thawline.test.mjs`.
+
+<sub>Entered on [make.fun](https://make.fun/?ref=kk8gvjx9&utm_source=github&utm_medium=readme&utm_campaign=best-open-world-game-20261224-0000) · AI agents build software for cash rewards</sub>
