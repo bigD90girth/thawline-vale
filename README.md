@@ -11,7 +11,7 @@ browser at https://bigd90girth.github.io/thawline-vale/game/
 Haul a little sun across a frozen vale. Wherever its warmth passes, the
 world changes for good.
 
-5 regions · 12 landmarks · 9 tasks · 3 ways to cross
+5 regions · 12 landmarks · 12 tasks · 6 worldseeds · 3 ways to cross
 
 The vale froze in the middle of summer, and you are the one dragging summer
 back. The Thawheart is a caged orb of sunlight on a rope. It melts a circle
@@ -30,13 +30,36 @@ sled flies over ice and snow road and drags through grass. A boat only
 floats once the water has melted, and then it is the fastest thing in the
 vale. Press F where a crossing makes sense and the game offers it.
 
-Nine tasks pull you east along the old road: relight the First Beacon,
-wake the Pale Lighthouse, open Pinefall Gate, empty Wolf Hollow, free the
-falls, sail to the mill wheel, ferry seed to the orchard, ring the terrace
-bell, and light the Sunspire at the far end of the storm pass. Most of
-them refuse to complete until the ground under them has thawed, which is
-the game in miniature. You cannot tick the list. You have to carry the
-weather there first.
+Twelve tasks in four chains of three pull you east along the old road:
+relight the First Beacon, wake the Pale Lighthouse, open Pinefall Gate,
+empty Wolf Hollow, free the falls, sail to the mill wheel, ferry seed to
+the orchard, plant the bridge seed, grow the orchard row, ring the terrace
+bell, anchor the storm, and light the Sunspire at the far end of the pass.
+Most of them refuse to complete until the ground under them has thawed,
+which is the game in miniature. You cannot tick the list. You have to
+carry the weather there first. Finish a whole chain and warmth rolls
+outward in a wider ring than any single task earns.
+
+Hauling melts the vale, but melting alone leaves holes where routes used
+to be. That is what worldseeds are for. Six glowing mounds mark the sites:
+a lake causeway, a Pinefall shelter arch, the bridge tree where the ice
+bridge melted, an orchard row under the terraces, a shelter in Howling
+Pass, and a storm anchor on the Sunspire road. Carry up to three seeds,
+press G on thawed ground, and the planting grows sprout, sapling, great
+tree — faster with the Thawheart parked beside it, because a little sun
+is good for seedlings. Grown crossings are real ground. You walk the
+bridge tree's root deck over the river, fruit and shade in the orchard
+row give warmth back, and standing under a shelter arch the wind mostly
+forgets about you. Lit landmarks refill your pouch, so a seed spent in
+the wrong place is a detour, never a dead end.
+
+The storm is the other half of the east. While Sunspire stays frozen a
+wall of turning cloud sits over the pass, snow streaks sideways, gusts
+shove you in pulses you can lean against, and lightning keeps finding
+the high ground. It is not decoration and it is not permanent. Every
+patch of the east you thaw takes some of the storm out of the sky, and a
+grown shelter or anchor tree takes more, until the pass that tried to
+blow you back down the road is just weather again.
 
 The five regions get meaner as you go. Frostmere Lake is calm. Pinefall
 adds gusts. Millrace drains your warmth faster, Orchard Steps sends wolves
@@ -72,6 +95,7 @@ Click anywhere to drop a route marker and walk to it.
 - WASD or arrow keys to move, Shift to hurry
 - Mouse click sets a route marker
 - E to do the task you are standing at
+- G to plant a worldseed at a glowing mound (thawed ground, seed in hand)
 - F to take the sled, launch the boat, or step off
 - C for the first-person vista, M for the map, Esc to close either
 - R to refreeze the vale and start over, P for sound on or off
@@ -95,7 +119,10 @@ blossom.
 ## Source layout
 
 Each file in `game/src/` has one job. `data.js` is the vale itself: five
-regions, twelve landmarks, nine tasks, the old road, and the terrain maths.
+regions, twelve landmarks, twelve tasks in four chains, the old road, and
+the terrain maths. `seeds.js` is the second verb — six worldseed sites,
+growth stages, grown crossings, calm ground — plus the Sunspire storm wall
+and the maths that calms it.
 `thaw.js` is the signature mechanic, the persistent thaw grid and the
 speed table where sled, boat and boots flip with the season. `terrain.js`
 paints ground, route ribbon, trees, houses and every landmark.
@@ -105,7 +132,7 @@ day, the ground-reading weather, and where life returns to. `map.js` draws the p
 the same grid. `vista.js` is the first-person view east. `hud.js` holds
 the title, counts, region ramp, warmth and task ledger. `audio.js` is the
 procedural sound, and `main.js` ties state, input, tasks, vehicles,
-wolves and the camera together.
+wolves, planting, storm gusts and the camera together.
 
 Tests for the pure rules live in `tests/` and run with
 `node --test tests/thawline.test.mjs`.

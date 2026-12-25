@@ -1,5 +1,5 @@
-// The vale itself: five regions west to east, twelve named landmarks, nine
-// tasks, and the old road that stitches them together. Pure data and terrain
+// The vale itself: five regions west to east, twelve named landmarks, twelve
+// tasks in four chains, and the old road that stitches them together. Pure data and terrain
 // maths, no DOM, so the tests can import it straight into Node.
 
 export const WORLD = { w: 3800, h: 2400 };
@@ -34,8 +34,11 @@ export const LANDMARKS = [
 ];
 export const landmark = (id) => LANDMARKS.find((l) => l.id === id);
 
-// Nine tasks. `needs` is checked when you press E at the marker: some want the
-// ground thawed first, one wants you arriving by boat, one by sled.
+// Twelve tasks in four chains of three. `needs` is checked when you press E
+// at the marker: some want the ground thawed first, one wants you arriving
+// by boat, three want a worldseed planted in thawed ground (G works too).
+// Array order is the road east, so "next task" always points the way you
+// are already hauling.
 export const TASKS = [
   { id: "t1", title: "Relight the First Beacon", at: "shrine",    needs: "thawed", verb: "Haul the Thawheart close, then press E." },
   { id: "t2", title: "Wake the Pale Lighthouse", at: "lighthouse",needs: "thawed", verb: "Thaw the shore beneath it, then press E." },
@@ -43,10 +46,30 @@ export const TASKS = [
   { id: "t4", title: "Scatter the Wolf Hollow",  at: "hollow",    needs: "thawed", verb: "Warmth empties a hollow. Thaw it, press E." },
   { id: "t5", title: "Free Hush Falls",          at: "falls",     needs: "thawed", verb: "Melt the frozen falls back into a river." },
   { id: "t6", title: "Turn the Millrace Mill",   at: "mill",      needs: "boat",   verb: "Sail thawed water to the mill wheel. Press E." },
-  { id: "t7", title: "Ferry Seed to the Orchard",at: "orchard",   needs: "thawed", verb: "Blossom only opens on thawed terraces." },
+  { id: "t7", title: "Ferry Seed to the Orchard",at: "orchard",   needs: "thawed", verb: "Blossom opens on thawed terraces — and fills your seed pouch." },
+  { id: "t10",title: "Plant the Bridge Seed",    at: "bridge",    needs: "seed",   verb: "The ice bridge melted. Grow a better one: G on thawed ground." },
+  { id: "t11",title: "Grow the Orchard Row",     at: "orchard",   needs: "seed",   verb: "Plant a worldseed under the terraces. Fruit repays warmth." },
   { id: "t8", title: "Ring the Terrace Bell",    at: "bell",      needs: "any",    verb: "One good pull. The vale hears it. Press E." },
+  { id: "t12",title: "Anchor the Storm",         at: "pass",      needs: "seed",   verb: "Thaw the pass, plant a worldseed, and hold the storm back." },
   { id: "t9", title: "Light the Sunspire",       at: "spire",     needs: "thawed", verb: "Carry summer up the storm pass. Press E." },
 ];
+
+// Four chains of three: finish one and warmth rolls outward in a burst.
+// The worldseed chain is the second verb in miniature — ferry seed east,
+// grow the bridge the thaw took away, then grow food where you stand.
+export const CHAINS = [
+  { id: "road",  name: "Road Chain",      tasks: ["t2", "t3", "t4"] },
+  { id: "river", name: "River Chain",     tasks: ["t1", "t5", "t6"] },
+  { id: "seed",  name: "Worldseed Chain", tasks: ["t7", "t10", "t11"] },
+  { id: "storm", name: "Storm Chain",     tasks: ["t8", "t12", "t9"] },
+];
+export function chainOf(taskId) {
+  return CHAINS.find((c) => c.tasks.includes(taskId)) || null;
+}
+export function chainProgress(chain, doneIds) {
+  const done = chain.tasks.filter((id) => doneIds.has(id)).length;
+  return { done, total: chain.tasks.length, complete: done === chain.tasks.length };
+}
 
 // The old road: a route ribbon crossing every region, frozen white where the
 // thaw has not reached, packed earth and grass where it has.
@@ -146,4 +169,4 @@ export function scatter() {
   return { trees, rocks, houses, reeds, flowers, lamps };
 }
 
-export const COUNTS_LINE = "5 regions · 12 landmarks · 9 tasks · 3 ways to cross";
+export const COUNTS_LINE = "5 regions · 12 landmarks · 12 tasks · 6 worldseeds";

@@ -2,14 +2,17 @@
 // crossing behaves before and after the front passes. Run: node --test tests/
 import test from "node:test";
 import assert from "node:assert/strict";
-import { REGIONS, LANDMARKS, TASKS, ROUTE, terrainAt, regionAt, landmark, scatter } from "../game/src/data.js";
+import { REGIONS, LANDMARKS, TASKS, ROUTE, terrainAt, regionAt, landmark, scatter, CHAINS, chainOf, chainProgress, COUNTS_LINE } from "../game/src/data.js";
+import { SEED_SITES, stageOf, growthOf, growthRate, plantRefusal, deckFactorAt, calmAt, stormIntensity, gustPulse, GROW_SECONDS } from "../game/src/seeds.js";
 import { ThawGrid, speedFactor, canEnter } from "../game/src/thaw.js";
 import { dayPhase, weatherAt, nightDrain, HERDS, WARRENS, VILLAGES, DAY_LENGTH } from "../game/src/living.js";
 
 test("the counts on the tin are the counts in the world", () => {
   assert.equal(REGIONS.length, 5);
   assert.equal(LANDMARKS.length, 12);
-  assert.equal(TASKS.length, 9);
+  assert.equal(TASKS.length, 12);
+  assert.equal(SEED_SITES.length, 6);
+  assert.ok(COUNTS_LINE.includes("12 tasks") && COUNTS_LINE.includes("6 worldseeds"));
   assert.equal(new Set(LANDMARKS.map((l) => l.id)).size, 12);
   for (const task of TASKS) assert.ok(landmark(task.at), `task ${task.id} points at a real landmark`);
 });
@@ -110,7 +113,7 @@ test("scatter is deterministic and dense enough to feel lived in", () => {
 
 test("every task gate is one the game can actually open", () => {
   for (const task of TASKS)
-    assert.ok(["any", "thawed", "boat", "sled"].includes(task.needs), task.id);
+    assert.ok(["any", "thawed", "boat", "sled", "seed"].includes(task.needs), task.id);
   assert.ok(TASKS.some((t) => t.needs === "boat"), "the mill wants a boat arrival");
   assert.ok(TASKS.filter((t) => t.needs === "thawed").length >= 4);
 });
@@ -165,4 +168,69 @@ test("life returns to real places: herds, warrens and villages in the vale", () 
     assert.notEqual(terrainAt(spot.x, spot.y), "lake");
   // Every region gets a village to come home to.
   assert.equal(new Set(VILLAGES.map((v) => regionAt(v.x))).size, 5);
+});
+
+test("worldseeds only root in thawed ground, with a seed in hand, once", () => {
+  const bridge = SEED_SITES.find((sd) => sd.id === "bridge");
+  assert.equal(plantRefusal(bridge, {}, 2, true), null);
+  assert.match(plantRefusal(bridge, {}, 2, false), /frozen/);
+  assert.match(plantRefusal(bridge, {}, 0, true), /no worldseed/);
+  assert.match(plantRefusal(bridge, { bridge: 3 }, 2, true), /already/);
+  // Every site is a real place in the vale, and three tasks plant seeds.
+  for (const site of SEED_SITES)
+    assert.ok(site.x > 0 && site.x < 3800 && site.y > 0 && site.y < 2400, site.id);
+  assert.equal(TASKS.filter((t) => t.needs === "seed").length, 3);
+});
+
+test("a seed grows sprout to great tree, faster beside the orb", () => {
+  assert.equal(stageOf(undefined), "unplanted");
+  assert.equal(stageOf(2), "sprout");
+  assert.equal(stageOf(12), "sapling");
+  assert.equal(stageOf(GROW_SECONDS), "great");
+  assert.ok(growthOf(6) > 0.3 && growthOf(6) < growthOf(18) && growthOf(99) === 1);
+  assert.ok(growthRate(120) > growthRate(400) && growthRate(400) > growthRate(900));
+});
+
+test("grown crossings carry you: bridge deck and causeway beat wading", () => {
+  assert.equal(deckFactorAt(2140, 1480, {}), 0);
+  assert.equal(deckFactorAt(2140, 1480, { bridge: 10 }), 0); // sapling is not a road yet
+  assert.ok(deckFactorAt(2140, 1480, { bridge: 99 }) > 1.2);
+  assert.ok(deckFactorAt(565, 1235, { causeway: 99 }) > 1.2);
+  assert.equal(deckFactorAt(2140, 900, { bridge: 99 }), 0); // off the deck, back to the river
+});
+
+test("mature plantings calm their ground: orchard regen, shelter wind-cut", () => {
+  assert.deepEqual(calmAt(2520, 1320, {}), { windCut: 0, regen: 0 });
+  assert.ok(calmAt(2520, 1320, { orchard: 99 }).regen > 0);
+  assert.ok(calmAt(3220, 1390, { pass: 99 }).windCut > 0.5);
+  assert.ok(calmAt(3200, 960, { anchor: 99 }).windCut > calmAt(3220, 1390, { pass: 99 }).windCut);
+  assert.equal(calmAt(600, 600, { orchard: 99 }).regen, 0); // too far to help
+});
+
+test("the storm wall calms as the east thaws and anchors grow", () => {
+  assert.equal(stormIntensity(0, 0), 1);
+  assert.ok(stormIntensity(0.5, 0) < stormIntensity(0, 0));
+  assert.ok(stormIntensity(0.5, 2) < stormIntensity(0.5, 0));
+  assert.ok(stormIntensity(1, 2) <= 0.1);
+  assert.ok(stormIntensity(0, 0) > stormIntensity(0, 2));
+  // Gusts pulse: some moments shove, some moments let you lean and walk.
+  let peak = 0, trough = 1;
+  for (let t = 0; t < 40; t += 0.25) {
+    peak = Math.max(peak, gustPulse(t, 1));
+    trough = Math.min(trough, gustPulse(t, 1));
+  }
+  assert.ok(peak > 0.7 && trough < 0.05);
+  assert.equal(gustPulse(3, 0), 0);
+});
+
+test("four chains of three partition the twelve tasks", () => {
+  assert.equal(CHAINS.length, 4);
+  const all = CHAINS.flatMap((c) => c.tasks);
+  assert.equal(new Set(all).size, 12);
+  for (const id of all) assert.ok(TASKS.some((t) => t.id === id), id);
+  const seed = chainOf("t10");
+  assert.equal(seed.name, "Worldseed Chain");
+  assert.deepEqual(chainProgress(seed, new Set(["t7", "t10"])),
+    { done: 2, total: 3, complete: false });
+  assert.equal(chainProgress(seed, new Set(["t7", "t10", "t11"])).complete, true);
 });

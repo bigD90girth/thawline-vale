@@ -3,6 +3,7 @@
 // from the same grid, so the map always matches the world you are standing in.
 
 import { WORLD, REGIONS, LANDMARKS, ROUTE, LAKE, RIVER, COUNTS_LINE } from "./data.js";
+import { SEED_SITES, stageOf, stormFor } from "./seeds.js";
 
 const FROZEN = "#dcebf4", THAWED = "#7ab45e", WATER_F = "#a8d8ee", WATER_T = "#2e86b8";
 
@@ -132,6 +133,26 @@ export function drawMapScreen(ctx, W, H, state) {
     ctx.fillStyle = "#33424f"; ctx.textAlign = "center";
     ctx.fillText(label, lx, y + 30);
   }
+  // The storm wall over Sunspire, as dark as it currently is.
+  const storm = stormFor(state.thaw, state.planted || {});
+  if (storm > 0.12) {
+    const sx = ox + REGIONS[4].x0 * scale;
+    const grad = ctx.createLinearGradient(sx, 0, ox + mw, 0);
+    grad.addColorStop(0, "rgba(34,48,76,0)");
+    grad.addColorStop(1, `rgba(30,44,72,${0.5 * storm})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(sx, oy, ox + mw - sx, mh);
+    ctx.fillStyle = "rgba(240,248,255,0.92)";
+    ctx.font = "700 20px Georgia, serif"; ctx.textAlign = "center";
+    ctx.fillText("⚡ THE STORM", ox + ((REGIONS[4].x0 + WORLD.w) / 2) * scale, oy + mh - 26);
+  }
+  // Worldseed sites: a tree once grown, a glowing seed while waiting.
+  for (const site of SEED_SITES) {
+    const x = ox + site.x * scale, y = oy + site.y * scale;
+    const stage = stageOf((state.planted || {})[site.id]);
+    pin(ctx, x, y, stage === "great" ? "#3c8a4e" : stage === "unplanted" ? "#e8a33d" : "#7ab45e",
+        stage === "great" ? "♣" : "🌰", 12);
+  }
   // Next task marker, pulsing.
   const next = state.tasks.find((t) => !t.done);
   if (next) {
@@ -163,7 +184,7 @@ export function drawMapScreen(ctx, W, H, state) {
   const ly = oy + mh + 34;
   const items = [
     ["#7ab45e", "thawed"], ["#dcebf4", "frozen"], ["#ffd76e", "old road"],
-    ["#e8a33d", "task done"], ["#e2543e", "next task"], ["#d8542e", "you + Thawheart"],
+    ["#3c8a4e", "🌳 grown"], ["#e8a33d", "🌰 site"], ["#e2543e", "next task"],
   ];
   let lx = ox;
   for (const [colour, text] of items) {
@@ -194,6 +215,11 @@ export function drawMinimap(ctx, W, state) {
     const done = state.tasks.some((t) => t.done && t.at === lm.id);
     ctx.fillStyle = done ? "#e8a33d" : "#40657e";
     ctx.beginPath(); ctx.arc(ox + lm.x * scale, oy + lm.y * scale, 3.6, 0, Math.PI * 2); ctx.fill();
+  }
+  for (const site of SEED_SITES) {
+    const stage = stageOf((state.planted || {})[site.id]);
+    ctx.fillStyle = stage === "great" ? "#3c8a4e" : "#e8a33d";
+    ctx.beginPath(); ctx.arc(ox + site.x * scale, oy + site.y * scale, 3.2, 0, Math.PI * 2); ctx.fill();
   }
   const next = state.tasks.find((t) => !t.done);
   if (next) {

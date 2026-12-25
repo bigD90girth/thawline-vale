@@ -3,7 +3,8 @@
 // the input, the update loop and the camera; painting lives in terrain.js,
 // actors.js, map.js, vista.js and hud.js, the rules in data.js and thaw.js.
 
-import { WORLD, REGIONS, LANDMARKS, TASKS, landmark, regionAt, terrainAt, scatter } from "./data.js";
+import { WORLD, REGIONS, LANDMARKS, TASKS, landmark, regionAt, terrainAt, scatter, chainOf, chainProgress } from "./data.js";
+import { SEED_SITES, seedSite, stageOf, growthRate, plantRefusal, deckFactorAt, calmAt, stormFor, gustPulse, drawSeedSite, drawStorm, MAX_SEEDS } from "./seeds.js";
 import { ThawGrid, speedFactor, canEnter } from "./thaw.js";
 import { drawGround, drawTree, drawHouse, drawRock, drawLamp, drawLandmark, drawReeds, drawFlowers } from "./terrain.js";
 import { drawOrb, drawRope, drawPlayer, drawSled, drawBoat, drawWolf, drawVillager, drawBird, drawDeer, drawRabbit, drawCampfire, drawStall } from "./actors.js";
@@ -32,6 +33,10 @@ const state = {
   won: false, wonDismissed: false, hurtCooldown: 0, stepTimer: 0, saveTimer: 0,
   wolves: [], villagers: [], birds: [], deer: [], rabbits: [], fires: [], stalls: [],
   lastPhase: "day",
+  // The second verb: seeds in hand, and each planted site's age in seconds
+  // of growth. Mature sites are announced once, then just stand there
+  // being a bridge, an orchard, a calm place in the storm.
+  seedCount: 1, planted: {}, matureSeen: new Set(), refillNoteAt: -99,
 };
 
 function banner(title, sub = "", seconds = 3.6) {
@@ -47,6 +52,7 @@ function resetWorld() {
   state.camera = { x: 520, y: 1330, zoom: 1, zoomTarget: 1 };
   state.region = 0; state.elapsed = 0; state.day = 1;
   state.won = false; state.wonDismissed = false; state.marker = null;
+  state.seedCount = 1; state.planted = {}; state.matureSeen = new Set();
   spawnCritters();
 }
 function spawnCritters() {
@@ -100,49 +106,58 @@ function applyShot(name) {
   state.showHelp = false;
   const done = (n) => state.tasks.forEach((t, i) => (t.done = i < n));
   if (name === "cover") {
-    // Dusk on the line itself: the front runs diagonally through the middle
-    // of the frame, the hauler stepping into snow with the orb still on
-    // green ground, a lit village campfire and grazing deer behind, the
-    // Howling Pass and its wolves ahead. Half summer, half winter, lived in.
+    // Bright day on the line — the R2 dusk cover lost its duel, so R3 goes
+    // back to noon and lets the transformation shout: a grown bridge tree
+    // over the river and blossom orchard on the green half, the hauler and
+    // orb stepping into snow at the front, the storm wall turning over
+    // Howling Pass and its wolves on the frozen half. Two verbs, one frame.
     state.thaw = new ThawGrid();
-    state.thaw.thawDiagonal(3200, 0.3);
-    done(7);
-    Object.assign(state.player, { x: 2890, y: 1130, face: 1, angle: -0.12, mode: "foot", warmth: 86, speed: 60 });
-    state.orb = { x: 2672, y: 1082 };
-    state.camera = { x: 2850, y: 940, zoom: 0.8, zoomTarget: 0.8 };
-    state.region = 3; state.elapsed = 452; state.day = 3; // dusk, day 3
-    // The Orchard Steps village, home again: campfire, stall, lanterns.
-    state.fires[3] = { x: 2484, y: 1312, seed: 0.69 };
-    state.stalls[3] = { x: 2296, y: 1308, colour: "#a8503c" };
-    const homeSpots = [[2362, 1346], [2528, 1338], [2398, 1372], [2492, 1376]];
+    state.thaw.thawDiagonal(3150, 0.3);
+    done(10); // through the terrace bell; next is anchoring the storm
+    state.planted = { causeway: 99, pinefall: 15, bridge: 99, orchard: 10 };
+    state.matureSeen = new Set(["causeway", "bridge"]);
+    state.seedCount = 2;
+    Object.assign(state.player, { x: 2982, y: 1182, face: 1, angle: -0.08, mode: "foot", warmth: 88, speed: 60 });
+    state.orb = { x: 2822, y: 1264 };
+    state.camera = { x: 2560, y: 1140, zoom: 0.74, zoomTarget: 0.74 };
+    state.region = 3; state.elapsed = 60; state.day = 3; // clear day, day 3
+    // Village life on the green half: campfire, stall, neighbours, and one
+    // villager mid-crossing on the bridge tree deck.
+    state.fires[3] = { x: 2506, y: 1552, seed: 0.69 };
+    state.stalls[3] = { x: 2372, y: 1528, colour: "#a8503c" };
+    const homeSpots = [[2146, 1466], [2436, 1572], [2572, 1512], [2330, 1596]];
     homeSpots.forEach(([vx, vy], i) => {
       Object.assign(state.villagers[12 + i], { x: vx, y: vy, face: i % 2 ? -1 : 1 });
     });
-    // Deer graze the blossom terraces; rabbits work the road edge.
-    [[2522, 818], [2642, 884], [2436, 924]].forEach(([dx, dy], i) => {
+    [[2320, 786], [2486, 846], [2604, 764]].forEach(([dx, dy], i) => {
       Object.assign(state.deer[9 + i], { x: dx, y: dy, face: i === 1 ? -1 : 1, grazing: i !== 1 });
     });
     [[2388, 1146], [2472, 1188], [2326, 1210]].forEach(([rx, ry], i) => {
       Object.assign(state.rabbits[6 + i], { x: rx, y: ry, face: 1 });
     });
-    // Wolves hold the snow side of the pass.
-    Object.assign(state.wolves[2], { x: 3096, y: 1226, face: -1, angry: true });
-    Object.assign(state.wolves[3], { x: 3318, y: 1064, face: -1, angry: false });
-    banner("PUSH THE THAW LINE", "villagers home behind you · wolves in the snow ahead", 999);
+    // Wolves hold the snow side, under the storm wall.
+    Object.assign(state.wolves[2], { x: 3062, y: 1312, face: -1, angry: true });
+    Object.assign(state.wolves[3], { x: 3082, y: 1148, face: -1, angry: false });
+    banner("PLANT A WORLDSEED", "grow a bridge where the ice bridge melted · storm ahead", 999);
   } else if (name === "map") {
     state.thaw = new ThawGrid();
     state.thaw.thawDiagonal(2650);
     state.thaw.thawCircle(1980, 1120, 330);
-    done(4);
-    Object.assign(state.player, { x: 1720, y: 1240, face: 1, angle: 0, warmth: 92 });
-    state.orb = { x: 1608, y: 1305 };
+    done(9);
+    state.planted = { causeway: 99, pinefall: 99, bridge: 99, orchard: 16 };
+    state.matureSeen = new Set(["causeway", "pinefall", "bridge"]);
+    state.seedCount = 2;
+    Object.assign(state.player, { x: 2400, y: 1250, face: 1, angle: 0, warmth: 92 });
+    state.orb = { x: 2288, y: 1310 };
     state.mapOpen = true; state.region = 2; state.elapsed = 190; state.day = 2;
   } else if (name === "boat") {
     state.thaw = new ThawGrid();
     state.thaw.thawDiagonal(1500);
     state.thaw.thawCircle(430, 1050, 620);
     state.thaw.thawCircle(700, 980, 300);
-    done(5);
+    done(6);
+    state.planted = { causeway: 99 };
+    state.matureSeen = new Set(["causeway"]);
     Object.assign(state.player, { x: 500, y: 1010, face: 1, angle: -0.08, mode: "boat", warmth: 94, speed: 120 });
     state.orb = { x: 330, y: 1120 };
     state.camera = { x: 660, y: 960, zoom: 0.84, zoomTarget: 0.84 };
@@ -153,7 +168,9 @@ function applyShot(name) {
     state.thaw = new ThawGrid();
     state.thaw.thawDiagonal(3400);
     state.thaw.thawCircle(1980, 1000, 520);
-    done(7);
+    done(10);
+    state.planted = { bridge: 99, orchard: 99 };
+    state.matureSeen = new Set(["bridge", "orchard"]);
     Object.assign(state.player, { x: 2620, y: 1060, face: 1, angle: -0.1, warmth: 88 });
     state.orb = { x: 2500, y: 1120 };
     state.vista = true; state.region = 3; state.elapsed = 360; state.day = 3;
@@ -168,6 +185,7 @@ function save() {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       thaw: state.thaw.serialize(),
       done: state.tasks.map((t) => t.done),
+      planted: state.planted, seedCount: state.seedCount,
       player: { x: state.player.x, y: state.player.y, mode: state.player.mode },
       elapsed: state.elapsed,
     }));
@@ -180,6 +198,9 @@ function load() {
     const data = JSON.parse(raw);
     state.thaw = ThawGrid.deserialize(data.thaw);
     state.tasks.forEach((t, i) => (t.done = !!data.done[i]));
+    state.planted = data.planted || {};
+    state.seedCount = data.seedCount ?? 1;
+    state.matureSeen = new Set(Object.keys(state.planted).filter((id) => stageOf(state.planted[id]) === "great"));
     Object.assign(state.player, data.player);
     state.orb = { x: state.player.x - 110, y: state.player.y + 50 };
     state.elapsed = data.elapsed || 0;
@@ -202,12 +223,13 @@ addEventListener("keydown", (e) => {
   if (e.code === "Escape") { state.mapOpen = false; state.vista = false; }
   if (e.code === "KeyC") { state.vista = !state.vista; if (state.vista) sfx.mount(); }
   if (e.code === "KeyE") tryTask();
+  if (e.code === "KeyG") tryPlant();
   if (e.code === "KeyF") toggleVehicle();
   if (e.code === "KeyP") banner(toggleMute() ? "Sound off" : "Sound on", "", 1.4);
   if (e.code === "KeyR") {
     localStorage.removeItem(SAVE_KEY);
     resetWorld(); state.showHelp = false;
-    banner("THE VALE REFREEZES", "one orb, one road east, nine tasks — haul again");
+    banner("THE VALE REFREEZES", "one orb, one road east, twelve tasks, six worldseeds — haul again");
   }
 });
 addEventListener("keyup", (e) => keys.delete(e.code));
@@ -239,34 +261,94 @@ function nearestTask() {
   return best;
 }
 function taskReady(task, lm) {
+  if (task.needs === "seed") {
+    const site = SEED_SITES.find((sd) => Math.hypot(sd.x - lm.x, sd.y - lm.y) < 260);
+    return !!site && state.planted[site.id] !== undefined;
+  }
   if (task.needs === "thawed") return state.thaw.isThawed(lm.x, lm.y);
   if (task.needs === "boat") return state.player.mode === "boat";
   if (task.needs === "sled") return state.player.mode === "sled";
   return true;
 }
 function taskHint(task) {
+  if (task.needs === "seed") return "plant a worldseed here — G, on thawed ground, seed in hand";
   if (task.needs === "thawed") return "not yet — haul the Thawheart here and melt this ground first";
   if (task.needs === "boat") return "not yet — arrive by boat over thawed water (F on the lake)";
   return "not yet";
 }
-function tryTask() {
-  const near = nearestTask();
-  if (!near) return;
-  const { task, lm } = near;
-  if (!taskReady(task, lm)) {
-    banner(task.title, taskHint(task), 2.6);
-    sfx.denied();
-    return;
-  }
+function completeTask(task, lm) {
   task.done = true;
   const flipped = state.thaw.thawCircle(lm.x, lm.y, 360);
-  banner(`✓ ${task.title}`, flipped > 4 ? "warmth rolls outward — new ground, new routes" : "the vale remembers this", 4);
+  let sub = flipped > 4 ? "warmth rolls outward — new ground, new routes" : "the vale remembers this";
+  if (task.id === "t7") { // the ferry run fills the pouch for the planting ahead
+    state.seedCount = MAX_SEEDS;
+    sub = "seed pouch full — three worldseeds, plant them where routes died";
+  }
+  // Finishing a chain is worth more than its parts: a wider burst of thaw.
+  const chain = chainOf(task.id);
+  const doneIds = new Set(state.tasks.filter((t) => t.done).map((t) => t.id));
+  if (chain && chainProgress(chain, doneIds).complete) {
+    state.thaw.thawCircle(lm.x, lm.y, 560);
+    sub = `${chain.name} complete — warmth rolls outward in a wide ring`;
+  }
+  banner(`✓ ${task.title}`, sub, 4.2);
   if (task.id === "t8") sfx.bell(); else sfx.task();
   save();
   if (state.tasks.every((t) => t.done)) {
     state.won = true; state.wonDismissed = false;
     sfx.win();
   }
+}
+function tryTask() {
+  const near = nearestTask();
+  if (!near) return;
+  const { task, lm } = near;
+  if (!taskReady(task, lm)) {
+    // A seed task at its site is one G-press away; E plants it too, so the
+    // verb you reach for is never the wrong one.
+    if (task.needs === "seed" && tryPlant()) return;
+    banner(task.title, taskHint(task), 2.6);
+    sfx.denied();
+    return;
+  }
+  completeTask(task, lm);
+}
+// The second verb. Nearest unplanted site within reach, thawed ground, a
+// seed in hand — then it grows on its own, faster while the orb is near.
+function nearestSeedSite() {
+  let best = null;
+  for (const site of SEED_SITES) {
+    const d = Math.hypot(state.player.x - site.x, state.player.y - site.y);
+    if (d < 240 && (!best || d < best.d)) best = { site, d };
+  }
+  return best;
+}
+function tryPlant() {
+  const near = nearestSeedSite();
+  if (!near) {
+    banner("No worldseed site here", "glowing mounds mark the six sites — bridge, orchard, causeway, shelters, anchor", 2.6);
+    sfx.denied();
+    return false;
+  }
+  const { site } = near;
+  const refusal = plantRefusal(site, state.planted, state.seedCount,
+    state.thaw.isThawed(site.x, site.y));
+  if (refusal) {
+    banner(site.name, refusal, 2.8);
+    sfx.denied();
+    return false;
+  }
+  state.seedCount -= 1;
+  state.planted[site.id] = 0.01;
+  banner(`🌰 ${site.name} planted`,
+    "keep the Thawheart close and it grows like it means it", 3.6);
+  sfx.task();
+  // Planting may be the task you are standing on.
+  const nearTask = nearestTask();
+  if (nearTask && nearTask.task.needs === "seed" && taskReady(nearTask.task, nearTask.lm))
+    completeTask(nearTask.task, nearTask.lm);
+  save();
+  return true;
 }
 function vehicleOffer() {
   const p = state.player;
@@ -331,6 +413,8 @@ function update(dt) {
   const terrain = terrainAt(p.x, p.y);
   const thawedHere = state.thaw.isThawed(p.x, p.y);
   let factor = speedFactor(p.mode, terrain, thawedHere);
+  const deck = p.mode === "foot" ? deckFactorAt(p.x, p.y, state.planted) : 0;
+  if (deck) factor = Math.max(factor, deck); // grown crossings carry you fast
   if (p.mode === "boat" && factor === 0) factor = 0.16; // poled along the ice edge
   const hurry = keys.has("ShiftLeft") || keys.has("ShiftRight") ? 1.45 : 1;
   const base = p.mode === "foot" ? 252 : 308;
@@ -343,11 +427,19 @@ function update(dt) {
   const region = REGIONS[state.region];
   const gust = Math.sin(state.time * 0.7) * 0.6 + Math.sin(state.time * 2.3) * 0.4;
   p.vy += region.wind * gust * (p.mode === "sled" ? 26 : 11) * dt * 8;
+  // The storm wall shoves in pulses once you are under it; a grown shelter
+  // arch or anchor tree is the difference between leaning and flying.
+  const calm = calmAt(p.x, p.y, state.planted);
+  if (p.x > 2980) {
+    const shove = gustPulse(state.time, stormFor(state.thaw, state.planted)) * (1 - calm.windCut);
+    p.vx -= shove * 150 * dt * 8;
+    p.vy += shove * 62 * dt * 8;
+  }
   const nx = Math.max(46, Math.min(WORLD.w - 46, p.x + p.vx * dt));
   const ny = Math.max(60, Math.min(WORLD.h - 40, p.y + p.vy * dt));
-  if (canEnter(p.mode, terrainAt(nx, p.y), state.thaw.isThawed(nx, p.y)) || p.mode === "boat") p.x = nx;
+  if (deck || canEnter(p.mode, terrainAt(nx, p.y), state.thaw.isThawed(nx, p.y)) || p.mode === "boat") p.x = nx;
   else p.vx = 0;
-  if (canEnter(p.mode, terrainAt(p.x, ny), state.thaw.isThawed(p.x, ny)) || p.mode === "boat") p.y = ny;
+  if (deck || canEnter(p.mode, terrainAt(p.x, ny), state.thaw.isThawed(p.x, ny)) || p.mode === "boat") p.y = ny;
   else p.vy = 0;
   p.speed = Math.hypot(p.vx, p.vy);
   if (p.speed > 14) {
@@ -376,10 +468,11 @@ function update(dt) {
   }
   // Warmth: the cold taxes you by region, the orb and thawed ground repay.
   const orbDist = Math.hypot(p.x - state.orb.x, p.y - state.orb.y);
-  let warmthDelta = -region.drain * (thawedHere ? 0.22 : 1) * (1 + region.wind * 0.35)
+  let warmthDelta = -region.drain * (thawedHere ? 0.22 : 1) * (1 + region.wind * 0.35 * (1 - calm.windCut))
     * nightDrain(dayPhase(state.elapsed).darkness);
   if (orbDist < ORB_RADIUS * 0.95) warmthDelta += 5.2;
   if (thawedHere) warmthDelta += 1.6;
+  warmthDelta += calm.regen; // orchard fruit and shade, once the row is grown
   p.warmth = Math.max(0, Math.min(100, p.warmth + warmthDelta * dt));
   if (p.warmth <= 0) {
     const lit = LANDMARKS.filter((lm) => state.tasks.some((t) => t.done && t.at === lm.id));
@@ -389,13 +482,49 @@ function update(dt) {
     banner("THE COLD TAKES YOU BACK", `you wake by ${home.name}, orb still glowing — haul on`, 4);
     sfx.denied();
   }
+  // Planted seeds grow whether you watch or not; the orb hurries them.
+  for (const site of SEED_SITES) {
+    const age = state.planted[site.id];
+    if (age === undefined || stageOf(age) === "great") continue;
+    const orbDistSite = Math.hypot(state.orb.x - site.x, state.orb.y - site.y);
+    state.planted[site.id] = age + dt * growthRate(orbDistSite);
+    if (stageOf(state.planted[site.id]) === "great" && !state.matureSeen.has(site.id)) {
+      state.matureSeen.add(site.id);
+      banner(`🌳 ${site.name} is grown`,
+        site.kind === "bridge" ? "walk the deck — the river is a road again"
+        : site.kind === "anchor" ? "the storm loses some of its teeth"
+        : site.kind === "orchard" ? "fruit and shade: warmth comes back here"
+        : "the vale has a new landmark, and you planted it", 4);
+      sfx.win();
+      save();
+    }
+  }
+  // Lit landmarks keep the pouch from ever being a soft-lock.
+  if (state.seedCount < MAX_SEEDS) {
+    const lit = LANDMARKS.some((lm) =>
+      state.tasks.some((t) => t.done && t.at === lm.id) &&
+      Math.hypot(p.x - lm.x, p.y - lm.y) < 170);
+    if (lit) {
+      state.seedCount = MAX_SEEDS;
+      if (state.time - state.refillNoteAt > 20) {
+        state.refillNoteAt = state.time;
+        banner("🌰 Seed pouch refilled", "lit landmarks keep worldseeds for the hauler", 2.2);
+      }
+    }
+  }
   updateCritters(dt);
-  // Prompt: task first, vehicle second.
+  // Prompt: task first, then a plantable site, then the vehicle.
   const near = nearestTask();
   const offer = vehicleOffer();
+  const nearSite = nearestSeedSite();
+  const plantPrompt = nearSite && state.planted[nearSite.site.id] === undefined
+    ? (plantRefusal(nearSite.site, state.planted, state.seedCount, state.thaw.isThawed(nearSite.site.x, nearSite.site.y))
+       ? `🌰 ${nearSite.site.name}: ${plantRefusal(nearSite.site, state.planted, state.seedCount, state.thaw.isThawed(nearSite.site.x, nearSite.site.y))}`
+       : `G — plant a worldseed at ${nearSite.site.name} 🌰×${state.seedCount}`)
+    : null;
   state.prompt = near
     ? (taskReady(near.task, near.lm) ? `E — ${near.task.title}` : `◆ ${near.task.title}: ${taskHint(near.task)}`)
-    : offer ? offer.label : null;
+    : plantPrompt || (offer ? offer.label : null);
   // Camera follows, pulling back a little at vehicle speed.
   state.camera.zoomTarget = state.vista ? state.camera.zoom : p.mode === "foot" ? 1 : 0.88;
   const cam = state.camera;
@@ -506,6 +635,10 @@ function render() {
     if (flower.x > view.x0 && flower.x < view.x1 && flower.y > view.y0 && flower.y < view.y1)
       drawFlowers(ctx, flower, thaw.isThawed(flower.x, flower.y));
   if (state.marker) drawMarker(ctx, state.marker, time);
+  // The storm wall is backdrop, not a filter: it darkens the frozen ground
+  // and turns over the pass, while wolves, seed mounds and the hauler
+  // paint over it and stay readable.
+  drawStorm(ctx, view, stormFor(thaw, state.planted), shotMode ? 12.5 : time);
   // Everything standing on the ground, painted back to front by depth.
   const drawables = [];
   const inView = (x, y, pad = 190) => x > view.x0 - pad && x < view.x1 + pad && y > view.y0 - pad && y < view.y1 + pad;
@@ -526,8 +659,17 @@ function render() {
       drawables.push({ y: fire.y - 2, draw: () => drawCampfire(ctx, fire, time, dark) });
   for (const reed of scenery.reeds)
     if (inView(reed.x, reed.y, 70)) drawables.push({ y: reed.y, draw: () => drawReeds(ctx, reed, thaw.isThawed(reed.x, reed.y), time) });
+  for (const site of SEED_SITES) {
+    if (!inView(site.x, site.y, 560)) continue;
+    // The bridge deck paints under feet; canopies sort by their trunk base.
+    const sortY = state.planted[site.id] === undefined ? site.y + 300
+      : site.kind === "bridge" ? site.y - 90 : site.kind === "orchard" ? site.y + 190 : site.y + 8;
+    drawables.push({ y: sortY, draw: () => drawSeedSite(ctx, site, state.planted[site.id], time, thaw.isThawed(site.x, site.y)) });
+  }
   for (const lm of LANDMARKS) {
     if (!inView(lm.x, lm.y, 460)) continue;
+    // Once the bridge tree is planted, its deck replaces the old planks.
+    if (lm.id === "bridge" && state.planted.bridge !== undefined) continue;
     const lit = state.tasks.some((t) => t.done && t.at === lm.id);
     drawables.push({ y: lm.y + 6, draw: () => drawLandmark(ctx, lm, thaw.isThawed(lm.x, lm.y), lit, time) });
   }
@@ -550,7 +692,8 @@ function render() {
     if (inView(wolf.x, wolf.y, 120))
       drawables.push({ y: wolf.y, draw: () => drawWolf(ctx, wolf, time) });
   drawables.push({
-    y: state.player.y + 4,
+    // The hauler and the little sun never hide under a canopy: hero first.
+    y: state.player.y + 420,
     draw: () => {
       drawOrb(ctx, state.orb, time, ORB_RADIUS);
       drawRope(ctx, state.player, state.orb, time);
