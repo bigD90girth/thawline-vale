@@ -29,7 +29,7 @@ const state = {
   player: { x: 320, y: 1480, vx: 0, vy: 0, face: 1, angle: 0, speed: 0, mode: "foot", warmth: 100 },
   orb: { x: 215, y: 1540 },
   camera: { x: 520, y: 1330, zoom: 1, zoomTarget: 1 },
-  region: 0, mapOpen: false, vista: false, showHelp: true,
+  region: 0, mapOpen: false, vista: false, showHelp: true, minimalHud: true,
   banner: null, prompt: null, marker: null,
   won: false, wonDismissed: false, hurtCooldown: 0, stepTimer: 0, saveTimer: 0,
   wolves: [], villagers: [], birds: [], deer: [], rabbits: [], fires: [], stalls: [],
@@ -56,7 +56,7 @@ function resetWorld() {
   state.region = 0; state.elapsed = 0; state.day = 1;
   state.won = false; state.wonDismissed = false; state.marker = null;
   state.seedCount = 1; state.planted = {}; state.matureSeen = new Set();
-  state.polarity = THAW;
+  state.polarity = THAW; state.minimalHud = true; state.vista = false;
   spawnCritters();
 }
 function spawnCritters() {
@@ -107,7 +107,7 @@ function spawnCritters() {
 // diagonal front, the map, the boat on melted water, the ground-level vista.
 function applyShot(name) {
   resetWorld();
-  state.showHelp = false;
+  state.showHelp = false; state.minimalHud = name !== "map";
   const done = (n) => state.tasks.forEach((t, i) => (t.done = i < n));
   if (name === "cover") {
     // Dual season on one lake — the final leap in a single frame. The west
@@ -118,6 +118,7 @@ function applyShot(name) {
     // front the player controls. Bright noon, hero centre, no canopy blob.
     state.thaw = new ThawGrid();
     state.thaw.thawDiagonal(2550, 0.35);
+    state.thaw.thawCircle(2620, 1060, 760); // hero stands on thawed ground, snow ahead
     // Lay the ice road: a frozen band across the lake, north-east half.
     for (let t = 0; t <= 1.001; t += 0.08)
       state.thaw.freezeCircle(300 + t * 560, 820 + t * 330, 215);
@@ -128,10 +129,13 @@ function applyShot(name) {
     state.matureSeen = new Set(["bridge", "orchard"]);
     state.seedCount = 2;
     state.polarity = FROST;
-    Object.assign(state.player, { x: 768, y: 978, face: 1, angle: 0.32, mode: "sled", warmth: 90, speed: 150 });
-    state.orb = { x: 604, y: 1064 };
-    state.camera = { x: 660, y: 1085, zoom: 0.92, zoomTarget: 0.92 };
-    state.region = 0; state.elapsed = 60; state.day = 4; // clear day, day 4
+    Object.assign(state.player, { x: 2620, y: 1060, face: 1, angle: -0.1, mode: "foot", warmth: 90, speed: 0 });
+    state.orb = { x: 2500, y: 1120 };
+    state.camera = { x: 2620, y: 1060, zoom: 1.18, zoomTarget: 1.18 };
+    // GTA/Witcher/RDR2 composition: over-the-shoulder hero lower-left,
+    // horizon + Sunspire ahead, dual-season lake mid-frame, stripped HUD.
+    state.vista = true; state.minimalHud = true;
+    state.region = 3; state.elapsed = 60; state.day = 4; // clear day, day 4
     // Summer life on the green shore; neighbours out on the new ice.
     state.fires[0] = { x: 946, y: 1532, seed: 0.1 };
     state.stalls[0] = { x: 812, y: 1496, colour: "#3e7a8a" };
@@ -554,7 +558,9 @@ function update(dt) {
     ? (taskReady(near.task, near.lm) ? `E — ${near.task.title}` : `◆ ${near.task.title}: ${taskHint(near.task)}`)
     : plantPrompt || (offer ? offer.label : null);
   // Camera follows, pulling back a little at vehicle speed.
-  state.camera.zoomTarget = state.vista ? state.camera.zoom : p.mode === "foot" ? 1 : 0.88;
+  // Witcher-close: hero stays prominent, vista opens ahead of the shoulder.
+  if (state.elapsed > 25) state.minimalHud = false;
+  state.camera.zoomTarget = state.vista ? state.camera.zoom : p.mode === "foot" ? 1.18 : 1.0;
   const cam = state.camera;
   cam.zoom += (cam.zoomTarget - cam.zoom) * Math.min(1, 2.2 * dt);
   const lookX = p.x + Math.cos(p.angle) * 90, lookY = p.y + Math.sin(p.angle) * 54 - 30;
@@ -646,7 +652,7 @@ function render() {
   if (state.vista) {
     drawVista(ctx, W, H, state);
     drawHud(ctx, W, H, state);
-    drawMinimap(ctx, W, state);
+    if (!state.minimalHud) drawMinimap(ctx, W, state);
     if (state.mapOpen) drawMapScreen(ctx, W, H, state);
     return;
   }

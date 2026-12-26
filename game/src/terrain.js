@@ -12,8 +12,8 @@ const FROZEN = {
   mountain: [188, 202, 218],
 };
 const THAWED = {
-  meadow: [110, 176, 92], forest: [62, 138, 84], orchard: [132, 188, 92],
-  road: [196, 164, 112], lake: [38, 128, 168], river: [52, 150, 184],
+  meadow: [86, 168, 74], forest: [44, 124, 70], orchard: [112, 182, 76],
+  road: [196, 164, 112], lake: [22, 116, 172], river: [34, 142, 190],
   mountain: [128, 124, 132],
 };
 const mix = (a, b, t) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(",")})`;
@@ -27,22 +27,27 @@ export function drawGround(ctx, view, thaw, time) {
   const y0 = Math.max(0, Math.floor(view.y0 / CELL) * CELL);
   const x1 = Math.min(WORLD.w, view.x1 + CELL);
   const y1 = Math.min(WORLD.h, view.y1 + CELL);
-  for (let y = y0; y < y1; y += CELL)
-    for (let x = x0; x < x1; x += CELL) {
-      const cx = x + CELL / 2, cy = y + CELL / 2;
+  // Blended material, not tiles: 30px samples of the smooth warmth field
+  // plus low-frequency value noise, so season and terrain melt into each
+  // other instead of snapping on a checkerboard grid.
+  const SUB = CELL / 2;
+  for (let y = y0; y < y1; y += SUB)
+    for (let x = x0; x < x1; x += SUB) {
+      const cx = x + SUB / 2, cy = y + SUB / 2;
       const kind = terrainAt(cx, cy);
       const warm = thaw.warmthAt(cx, cy);
-      const jitter = (hash(x, y) - 0.5) * 8;
+      const noise = Math.sin(cx * 0.011 + Math.sin(cy * 0.007) * 2.1) * 0.5
+        + Math.sin(cy * 0.013 + Math.sin(cx * 0.005) * 1.7) * 0.5;
       ctx.fillStyle = mix(FROZEN[kind], THAWED[kind], warm);
-      ctx.fillRect(x - 1, y - 1, CELL + 2, CELL + 2);
-      if (jitter > 3) { ctx.fillStyle = `rgba(255,255,255,${jitter / 260})`; ctx.fillRect(x, y, CELL, CELL); }
-      if (jitter < -3) { ctx.fillStyle = `rgba(20,50,40,${-jitter / 340})`; ctx.fillRect(x, y, CELL, CELL); }
+      ctx.fillRect(x - 1, y - 1, SUB + 2, SUB + 2);
+      if (noise > 0.25) { ctx.fillStyle = `rgba(255,246,200,${(noise - 0.25) * 0.10})`; ctx.fillRect(x, y, SUB, SUB); }
+      if (noise < -0.25) { ctx.fillStyle = `rgba(16,48,36,${(-noise - 0.25) * 0.13})`; ctx.fillRect(x, y, SUB, SUB); }
       // Ice cracks on frozen water, sun sparkle on open water.
       if ((kind === "lake" || kind === "river") && hash(x * 3, y) > 0.45) {
         ctx.strokeStyle = warm > 0.5 ? "rgba(220,245,255,0.55)" : "rgba(255,255,255,0.75)";
         ctx.lineWidth = 2;
         ctx.beginPath();
-        const ox = x + hash(y, x) * 40, oy = y + hash(x, y * 2) * 40;
+        const ox = x + hash(y, x) * 22, oy = y + hash(x, y * 2) * 22;
         if (warm > 0.5) {
           const wob = Math.sin(time * 2 + x * 0.05 + y * 0.03) * 4;
           ctx.moveTo(ox, oy + wob); ctx.quadraticCurveTo(ox + 14, oy - 5 + wob, ox + 30, oy + wob);
@@ -54,7 +59,7 @@ export function drawGround(ctx, view, thaw, time) {
       }
       // Grass tufts and snow sparkle, whichever season owns the cell.
       if (kind !== "lake" && kind !== "river" && hash(x + 9, y + 4) > 0.55) {
-        const gx = x + hash(y + 1, x) * 48, gy = y + 12 + hash(x, y + 7) * 40;
+        const gx = x + hash(y + 1, x) * 24, gy = y + 8 + hash(x, y + 7) * 20;
         ctx.strokeStyle = warm > 0.5 ? "rgba(46,110,52,0.7)" : "rgba(255,255,255,0.9)";
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -63,6 +68,18 @@ export function drawGround(ctx, view, thaw, time) {
         ctx.moveTo(gx + 10, gy); ctx.lineTo(gx + 15, gy - 8);
         ctx.stroke();
       }
+    }
+  // Large soft material patches break up terrain-kind bands; warm light
+  // pools where thawed, cool shade where frozen (directional-light feel).
+  for (let py = Math.floor(view.y0 / 260) * 260; py < view.y1 + 260; py += 260)
+    for (let px = Math.floor(view.x0 / 260) * 260; px < view.x1 + 260; px += 260) {
+      const warm = thaw.warmthAt(px + 130, py + 130);
+      const r = 190 + hash(px, py) * 130;
+      const g = ctx.createRadialGradient(px + 130, py + 130, 10, px + 130, py + 130, r);
+      g.addColorStop(0, warm > 0.5 ? "rgba(255,238,170,0.13)" : "rgba(190,220,245,0.13)");
+      g.addColorStop(1, "rgba(255,238,170,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(px + 130, py + 130, r, 0, Math.PI * 2); ctx.fill();
     }
   drawRouteRibbon(ctx, thaw);
   drawThawFrontGlow(ctx, view, thaw, time);
@@ -117,7 +134,9 @@ function shadow(ctx, x, y, rx, ry) {
 }
 
 export function drawTree(ctx, tree, thawed, time) {
-  const { x, y, s } = tree;
+  const { x, y } = tree;
+  const s = tree.s * (0.82 + hash(tree.x, tree.y) * 0.45);
+  ctx.save(); ctx.translate(x, y); ctx.rotate((hash(tree.y, tree.x) - 0.5) * 0.07); ctx.translate(-x, -y);
   shadow(ctx, x + 8 * s, y + 4, 26 * s, 9 * s);
   ctx.fillStyle = "#6b4a2f";
   ctx.fillRect(x - 4 * s, y - 26 * s, 8 * s, 28 * s);
@@ -160,7 +179,7 @@ export function drawTree(ctx, tree, thawed, time) {
         ctx.fillStyle = "rgba(244,250,255,0.95)";
         ctx.beginPath(); ctx.ellipse(x + bx * s, y + (by - 3) * s, 9 * s, 4 * s, 0, 0, Math.PI * 2); ctx.fill();
       }
-      return;
+      ctx.restore(); return;
     }
     const blobs = [[0, -58, 27], [-21, -42, 19], [21, -44, 20], [0, -36, 21]];
     for (const [ox, oy, r] of blobs) {
@@ -185,6 +204,7 @@ export function drawTree(ctx, tree, thawed, time) {
       }
     }
   }
+  ctx.restore();
 }
 
 export function drawHouse(ctx, house, thawed, time, dark = 0) {

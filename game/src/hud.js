@@ -23,6 +23,7 @@ function text(ctx, str, x, y, font, colour, align = "left") {
 
 export function drawHud(ctx, W, H, state) {
   const { player, thaw, tasks } = state;
+  if (state.minimalHud) return drawMinimalHud(ctx, W, H, state);
   const region = REGIONS[state.region];
   const done = tasks.filter((t) => t.done).length;
   const phase = dayPhase(state.elapsed);
@@ -220,4 +221,27 @@ function drawHelp(ctx, W, H) {
        "700 20px Georgia, serif", "#ffd76e", "center");
   text(ctx, "press Enter or click to start hauling", W / 2, H / 2 + 228,
        "italic 600 19px Georgia, serif", "#9fd8a8", "center");
+}
+
+// First screen / cover: title, counts, one banner, controls. Nothing else
+// competes with the world — panels arrive once the player is moving.
+function drawMinimalHud(ctx, W, H, state) {
+  panel(ctx, 14, 14, 392, 78, 0.55);
+  text(ctx, "THAWLINE VALE", 30, 40, "700 32px Georgia, serif", "#ffe9b8");
+  text(ctx, COUNTS_LINE, 31, 68, "italic 600 14.5px Georgia, serif", "#cfe6d8");
+  if (state.banner && state.time < state.banner.until) {
+    ctx.font = "700 44px Georgia, serif";
+    const tw = ctx.measureText(state.banner.title).width;
+    ctx.font = "italic 600 22px Georgia, serif";
+    const sw = state.banner.sub ? ctx.measureText(state.banner.sub).width : 0;
+    const bw = Math.max(tw, sw) + 60;
+    panel(ctx, W / 2 + 90 - bw / 2, 58, bw, 98, 0.6);
+    text(ctx, state.banner.title, W / 2 + 90, 92, "700 44px Georgia, serif", "#ffe9b8", "center");
+    if (state.banner.sub)
+      text(ctx, state.banner.sub, W / 2 + 90, 130, "italic 600 22px Georgia, serif", "#ffffff", "center");
+  }
+  panel(ctx, 14, H - 46, W - 28, 34, 0.45);
+  text(ctx, "WASD move · E task · G plant 🌰 · Q turn orb over ☀⇄❄ · F sled / boat · C vista · M map · R restart",
+       W / 2, H - 29, "600 16px Georgia, serif", "#e8f2e8", "center");
+  if (state.showHelp) drawHelp(ctx, W, H);
 }
