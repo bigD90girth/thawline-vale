@@ -19,7 +19,23 @@ function rng(seed) {
 }
 const lerp = (a, b, t) => a + (b - a) * t;
 
+// The painted scene is heavy (thousands of props); cache it offscreen and
+// repaint at 2 fps so vista mode stays smooth. Composition is fixed-frame
+// by design, so caching costs nothing visually.
+let cache = null;
 export function drawVista(ctx, W, H, state) {
+  const key = [W, H, state.polarity, regionAt(state.player.x)].join(":");
+  const bucket = Math.floor(state.time * 2);
+  if (!cache || cache.key !== key || cache.bucket !== bucket) {
+    const off = document.createElement("canvas");
+    off.width = W; off.height = H;
+    drawVistaScene(off.getContext("2d"), W, H, state);
+    cache = { key, bucket, off };
+  }
+  ctx.drawImage(cache.off, 0, 0);
+}
+
+function drawVistaScene(ctx, W, H, state) {
   const { player, thaw, time } = state;
   const warmHere = thaw.warmthAt(player.x, player.y);
   const region = REGIONS[regionAt(player.x)];
