@@ -74,11 +74,12 @@ function sky(ctx, W, horizon, time, R) {
   ctx.fillStyle = sg; ctx.fillRect(sx - 340, sy - 340, 680, 680);
   ctx.fillStyle = "#fff7dc";
   ctx.beginPath(); ctx.arc(sx, sy, 40, 0, Math.PI * 2); ctx.fill();
-  // Puffy shaded clouds: clusters of overlapping spheres, lit top, grey base.
-  for (let i = 0; i < 5; i++) {
-    const cx = ((i * 431 + time * (5 + i)) % (W + 560)) - 280;
-    const cy = 40 + (i % 3) * 52 + R() * 20;
-    const s = 1.15 + R() * 0.8;
+  // Wispy high clouds, small and translucent — big opaque balls read as
+  // clip-art and fight the banner.
+  for (let i = 0; i < 7; i++) {
+    const cx = ((i * 337 + time * (4 + i)) % (W + 480)) - 240;
+    const cy = 26 + (i % 3) * 34 + R() * 14;
+    const s = 0.5 + R() * 0.35;
     cloud(ctx, cx, cy, s, R);
   }
   // Birds.
@@ -93,18 +94,17 @@ function sky(ctx, W, horizon, time, R) {
   }
 }
 function cloud(ctx, cx, cy, s, R) {
-  const puffs = [];
-  for (let i = 0; i < 9; i++)
-    puffs.push([cx + (i - 4) * 40 * s + R() * 16, cy + Math.sin(i * 1.3) * 6 * s, (24 - Math.abs(i - 4) * 3.6) * s]);
-  for (const [x, y, r] of puffs) { // shadow base
-    ctx.fillStyle = "rgba(148,176,205,0.34)";
-    ctx.beginPath(); ctx.arc(x, y + r * 0.34, r, 0, Math.PI * 2); ctx.fill();
-  }
-  for (const [x, y, r] of puffs) {
-    const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.45, r * 0.15, x, y, r);
-    g.addColorStop(0, "rgba(255,255,255,0.92)"); g.addColorStop(0.75, "rgba(238,246,252,0.82)"); g.addColorStop(1, "rgba(201,220,238,0.55)");
+  // Stretched translucent wisps: wide ellipses, soft edges, no hard balls.
+  for (let i = 0; i < 6; i++) {
+    const x = cx + (i - 2.5) * 52 * s + R() * 18;
+    const y = cy + Math.sin(i * 1.4) * 5 * s;
+    const rx = (46 - Math.abs(i - 2.5) * 8) * s, ry = rx * 0.30;
+    const g = ctx.createRadialGradient(x, y, 2, x, y, rx);
+    g.addColorStop(0, "rgba(255,255,255,0.55)");
+    g.addColorStop(0.6, "rgba(242,248,252,0.32)");
+    g.addColorStop(1, "rgba(230,242,250,0)");
     ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
   }
 }
 
@@ -138,7 +138,19 @@ function range(ctx, W, base, height, [lit, shade, snowTone], seed, R) {
     ctx.beginPath();
     ctx.moveTo(x, y); ctx.lineTo(saddleX, saddleY); ctx.lineTo(x - 90, base);
     ctx.lineTo(x - 150, saddleY + 30); ctx.closePath(); ctx.fill();
-    // striations
+    // Facet shards: irregular rock planes so faces are not flat triangles.
+    for (let k = 0; k < 9; k++) {
+      const t = 0.12 + (k % 3) * 0.28, u = Math.floor(k / 3) * 0.3;
+      const fx = lerp(x, saddleX, t + u * 0.4) - 26 + (k * 37 % 44);
+      const fy = lerp(y, base, 0.22 + u + (k % 3) * 0.1);
+      const fs = 26 + (k * 53 % 40);
+      ctx.fillStyle = k % 2 ? "rgba(255,255,255,0.10)" : "rgba(18,38,58,0.16)";
+      ctx.beginPath();
+      ctx.moveTo(fx, fy); ctx.lineTo(fx + fs, fy + fs * 0.42);
+      ctx.lineTo(fx + fs * 0.34, fy + fs * 0.95); ctx.lineTo(fx - fs * 0.42, fy + fs * 0.5);
+      ctx.closePath(); ctx.fill();
+    }
+    // Striations + scree strokes, denser near the base.
     ctx.strokeStyle = "rgba(255,255,255,0.13)"; ctx.lineWidth = 2;
     for (let k = 0; k < 5; k++) {
       const t = 0.25 + k * 0.16;
@@ -146,6 +158,11 @@ function range(ctx, W, base, height, [lit, shade, snowTone], seed, R) {
       ctx.moveTo(lerp(x, saddleX, t * 0.6), lerp(y, saddleY, t));
       ctx.lineTo(lerp(x - 60, saddleX, t * 0.5), lerp(y + 60, base, t * 0.8));
       ctx.stroke();
+    }
+    ctx.strokeStyle = "rgba(16,34,52,0.15)"; ctx.lineWidth = 2;
+    for (let k = 0; k < 12; k++) {
+      const gx = x - 70 + (k * 41 % 150), gy = lerp(y, base, 0.45 + (k % 4) * 0.13);
+      ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + 10, gy + 17); ctx.stroke();
     }
     // snow cap with drips
     if (y < base - height * 0.62) {
@@ -340,6 +357,26 @@ function lakeAndIce(ctx, W, H, horizon, R, time) {
   ctx.beginPath(); ctx.ellipse(lx, ly, lw, lh, -0.04, 0, Math.PI * 2); ctx.fill();
   ctx.save();
   ctx.beginPath(); ctx.ellipse(lx, ly, lw, lh, -0.04, 0, Math.PI * 2); ctx.clip();
+  // Depth bands: dark deep centre, pale shallows at the rim.
+  const deep = ctx.createRadialGradient(lx, ly, 20, lx, ly, lw);
+  deep.addColorStop(0, "rgba(10,52,92,0.42)");
+  deep.addColorStop(0.62, "rgba(16,80,130,0.14)");
+  deep.addColorStop(1, "rgba(190,232,250,0.30)");
+  ctx.fillStyle = deep; ctx.fillRect(lx - lw, ly - lh, lw * 2, lh * 2);
+  // Reflected peaks: dark inverted triangles wobbling on the surface.
+  for (let i = 0; i < 7; i++) {
+    const px = lx - lw * 0.82 + i * lw * 0.27;
+    ctx.fillStyle = "rgba(38,74,112,0.30)";
+    ctx.beginPath();
+    ctx.moveTo(px - 44, ly - lh * 0.72);
+    ctx.lineTo(px + 44, ly - lh * 0.72);
+    ctx.lineTo(px + Math.sin(time * 1.4 + i) * 7, ly + lh * 0.30);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "rgba(240,248,252,0.30)";
+    ctx.beginPath();
+    ctx.moveTo(px - 15, ly - lh * 0.72); ctx.lineTo(px + 15, ly - lh * 0.72);
+    ctx.lineTo(px, ly - lh * 0.30); ctx.closePath(); ctx.fill();
+  }
   // Mountain/tree reflections: vertical streaks.
   for (let i = 0; i < 130; i++) {
     const x = lx - lw + R() * lw * 2, y = ly - lh + R() * lh * 1.5;
@@ -387,6 +424,18 @@ function lakeAndIce(ctx, W, H, horizon, R, time) {
     ctx.moveTo(W * 0.735 + off, ly - 30);
     ctx.bezierCurveTo(W * 0.72 + off, H * 0.68, W * 0.68 + off, H * 0.82, W * 0.66 + off, H * 0.96);
     ctx.stroke();
+  }
+  // Ice depth: blue glass patches, trapped bubbles, sparkle facets.
+  for (let i = 0; i < 26; i++) {
+    const x = W * (0.58 + R() * 0.26), y = ly - 44 + R() * (H * 0.92 - ly);
+    const s = 0.5 + (y - ly) / H;
+    ctx.fillStyle = i % 3 ? "rgba(96,168,220,0.20)" : "rgba(255,255,255,0.42)";
+    ctx.beginPath(); ctx.ellipse(x, y, 52 * s, 11 * s, -0.18, 0, Math.PI * 2); ctx.fill();
+  }
+  for (let i = 0; i < 90; i++) {
+    const x = W * (0.57 + R() * 0.28), y = ly - 40 + R() * (H * 0.93 - ly);
+    ctx.fillStyle = R() > 0.5 ? "rgba(255,255,255,0.85)" : "rgba(140,200,240,0.7)";
+    ctx.beginPath(); ctx.arc(x, y, 1.4 + R() * 2.2, 0, Math.PI * 2); ctx.fill();
   }
 }
 function rock(ctx, x, y, s, R) {
@@ -749,11 +798,36 @@ function actors(ctx, W, H, horizon, time, R) {
   ctx.beginPath(); ctx.moveTo(sx - 58, sy); ctx.lineTo(sx + 44, sy);
   ctx.quadraticCurveTo(sx + 66, sy - 2, sx + 64, sy - 20); ctx.stroke();
   ctx.fillStyle = "#a85a34"; ctx.fillRect(sx - 46, sy - 13, 84, 9);
-  person(ctx, sx - 6, sy - 12, 1.02, "#c9402e", "#e8b48c", time);
-  ctx.strokeStyle = "#2e8a9e"; ctx.lineWidth = 9;
+  // Empty sled carrying only the Frostheart — the hero is the big figure
+  // in the foreground; a second tiny hero on the sled read as a double.
+  const og = ctx.createRadialGradient(sx - 8, sy - 44, 3, sx - 8, sy - 44, 46);
+  og.addColorStop(0, "rgba(170,232,252,0.9)"); og.addColorStop(1, "rgba(120,200,240,0)");
+  ctx.fillStyle = og;
+  ctx.beginPath(); ctx.arc(sx - 8, sy - 44, 46, 0, Math.PI * 2); ctx.fill();
+  const oc = ctx.createRadialGradient(sx - 16, sy - 54, 3, sx - 8, sy - 44, 26);
+  oc.addColorStop(0, "#eaf9ff"); oc.addColorStop(0.4, "#7fd4f2"); oc.addColorStop(1, "#1668a8");
+  ctx.fillStyle = oc;
+  ctx.beginPath(); ctx.arc(sx - 8, sy - 46, 30, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#6e5232"; ctx.lineWidth = 3.4;
+  ctx.beginPath(); ctx.ellipse(sx - 8, sy - 46, 34, 12, -0.18, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.lineWidth = 2.2;
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + time * 0.4;
+    ctx.beginPath();
+    ctx.moveTo(sx - 8, sy - 44);
+    ctx.lineTo(sx - 8 + Math.cos(a) * 16, sy - 44 + Math.sin(a) * 16);
+    ctx.stroke();
+  }
+  // Draped scarf on the sled bed, streaming in the wind.
+  ctx.strokeStyle = "#2e8a9e"; ctx.lineWidth = 9; ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.moveTo(sx - 8, sy - 66);
-  ctx.quadraticCurveTo(sx + 34, sy - 74 + Math.sin(time * 8) * 5, sx + 72, sy - 62 + Math.sin(time * 8 + 1) * 7);
+  ctx.moveTo(sx + 18, sy - 16);
+  ctx.quadraticCurveTo(sx + 52, sy - 26 + Math.sin(time * 8) * 5, sx + 88, sy - 14 + Math.sin(time * 8 + 1) * 7);
+  ctx.stroke();
+  ctx.strokeStyle = "#f6d34a"; ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(sx + 30, sy - 18);
+  ctx.quadraticCurveTo(sx + 56, sy - 25 + Math.sin(time * 8) * 5, sx + 84, sy - 15 + Math.sin(time * 8 + 1) * 7);
   ctx.stroke();
   // Wolves on the far snow.
   wolf(ctx, W * 0.845, H * 0.545, 0.9, time);
@@ -848,7 +922,11 @@ function foreground(ctx, W, H, R, time) {
 function hero(ctx, W, H, time, frost) {
   // The hauler from behind, lower-left, detailed: hair, scarf, coat folds,
   // strap, belt pouches, arm gripping the orb rope. GTA shoulder grammar.
-  const x = W * 0.185, base = H + 26;
+  const x = W * 0.175, base = H + 26;
+  // v3: shrink the foreground hero so the valley, not her coat, is the
+  // subject — she frames the shot, the dual-season lake sells it.
+  ctx.save();
+  ctx.translate(x, H); ctx.scale(0.83, 0.83); ctx.translate(-x, -H);
   ctx.fillStyle = "rgba(30,50,36,0.35)";
   ctx.beginPath(); ctx.ellipse(x + 30, H - 8, 190, 26, 0, 0, Math.PI * 2); ctx.fill();
   // Coat body, gradient + folds.
@@ -989,6 +1067,7 @@ function hero(ctx, W, H, time, frost) {
     ctx.stroke();
   }
   orb(ctx, x + 330, H * 0.875, time, frost, x + 272, H * 0.845);
+  ctx.restore();
 }
 function orb(ctx, ox, oy, time, frost, handX, handY) {
   const bob = Math.sin(time * 2.2) * 4;
@@ -1065,6 +1144,21 @@ function particles(ctx, W, H, horizon, time, R) {
   }
 }
 function grade(ctx, W, H) {
+  // Atmospheric depth: warm haze hugging the horizon, cool shade low.
+  const hz = ctx.createLinearGradient(0, H * 0.30, 0, H * 0.58);
+  hz.addColorStop(0, "rgba(255,232,190,0)");
+  hz.addColorStop(0.55, "rgba(255,232,190,0.16)");
+  hz.addColorStop(1, "rgba(255,232,190,0)");
+  ctx.fillStyle = hz; ctx.fillRect(0, H * 0.30, W, H * 0.28);
+  // Sun shaft raking in from the upper right.
+  const shaft = ctx.createLinearGradient(W, 0, W * 0.34, H);
+  shaft.addColorStop(0, "rgba(255,214,130,0.20)");
+  shaft.addColorStop(0.45, "rgba(255,214,130,0.05)");
+  shaft.addColorStop(1, "rgba(255,214,130,0)");
+  ctx.fillStyle = shaft;
+  ctx.beginPath();
+  ctx.moveTo(W * 0.86, 0); ctx.lineTo(W, 0); ctx.lineTo(W * 0.52, H); ctx.lineTo(W * 0.30, H);
+  ctx.closePath(); ctx.fill();
   const g = ctx.createLinearGradient(W, 0, 0, H);
   g.addColorStop(0, "rgba(255,196,96,0.15)");
   g.addColorStop(0.5, "rgba(255,196,96,0)");
@@ -1074,6 +1168,20 @@ function grade(ctx, W, H) {
   vg.addColorStop(0, "rgba(10,24,34,0)");
   vg.addColorStop(1, "rgba(10,24,34,0.30)");
   ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  // Painterly grain: deterministic speckle breaks flat vector fills.
+  const R = rng(777001);
+  for (let i = 0; i < 5200; i++) {
+    const x = R() * W, y = R() * H;
+    ctx.fillStyle = R() > 0.5 ? "rgba(255,252,240,0.055)" : "rgba(12,26,38,0.055)";
+    ctx.fillRect(x, y, 1.7, 1.7);
+  }
+  // Short directional brush dabs in the sky and snow for texture.
+  for (let i = 0; i < 260; i++) {
+    const x = R() * W, y = R() * H * 0.36;
+    ctx.strokeStyle = `rgba(255,255,255,${0.04 + R() * 0.05})`;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 16 + R() * 30, y - 2); ctx.stroke();
+  }
 }
 function signpost(ctx, W, H, region) {
   const sx = W * 0.918, sy = H - 66;

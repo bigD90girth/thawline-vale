@@ -77,7 +77,7 @@ export function drawHud(ctx, W, H, state) {
   if (!state.vista) drawCompass(ctx, W, state);
   // Bottom controls, plain and complete.
   panel(ctx, 14, H - 46, W - 28, 34, 0.5);
-  text(ctx, "WASD move · E task · G plant 🌰 · Q turn orb over ☀⇄❄ · F sled / boat · C vista · M map · R restart",
+  text(ctx, "WASD move · E task · G plant seed · Q turn orb over · F sled / boat · C vista · M map · R restart",
        W / 2, H - 29, "600 16px Georgia, serif", "#e8f2e8", "center");
   // Interact prompt near the player, in screen space.
   if (state.prompt) {
@@ -217,7 +217,7 @@ function drawHelp(ctx, W, H) {
   ];
   lines.forEach((line, i) =>
     text(ctx, line, W / 2, H / 2 - 98 + i * 29, "600 20.5px Georgia, serif", "#eef6ee", "center"));
-  text(ctx, "WASD move · E task · G plant 🌰 · Q flip orb · F sled/boat · C vista · M map", W / 2, H / 2 + 196,
+  text(ctx, "WASD move · E task · G plant seed · Q flip orb · F sled/boat · C vista · M map", W / 2, H / 2 + 196,
        "700 20px Georgia, serif", "#ffd76e", "center");
   text(ctx, "press Enter or click to start hauling", W / 2, H / 2 + 228,
        "italic 600 19px Georgia, serif", "#9fd8a8", "center");
@@ -241,7 +241,7 @@ function drawMinimalHud(ctx, W, H, state) {
       text(ctx, state.banner.sub, W / 2 + 90, 130, "italic 600 22px Georgia, serif", "#ffffff", "center");
   }
   panel(ctx, 14, H - 46, W - 28, 34, 0.45);
-  text(ctx, "WASD move · E task · G plant 🌰 · Q turn orb over ☀⇄❄ · F sled / boat · C vista · M map · R restart",
+  text(ctx, "WASD move · E task · G plant seed · Q turn orb over · F sled / boat · C vista · M map · R restart",
        W / 2, H - 29, "600 16px Georgia, serif", "#e8f2e8", "center");
   if (state.showHelp) drawHelp(ctx, W, H);
 }
