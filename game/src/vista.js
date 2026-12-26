@@ -6,6 +6,7 @@
 // as a place you want to walk into at thumbnail size.
 
 import { regionAt, REGIONS } from "./data.js";
+import { drawVistaGL } from "./vista-gl.js";
 
 // Deterministic scatter so the frame is identical every render.
 function rng(seed) {
@@ -24,6 +25,30 @@ const lerp = (a, b, t) => a + (b - a) * t;
 // by design, so caching costs nothing visually.
 let cache = null;
 export function drawVista(ctx, W, H, state) {
+  // WebGL raymarched vista first (shader-dev terrain/atmosphere/water);
+  // the painted scene below is the no-WebGL fallback, same composition.
+  // GL vista renders into the same 2 fps cache as the painted scene:
+  // raymarching every frame would melt low-end GPUs for a fixed frame.
+  const glKey = ["gl", W, H, state.polarity, regionAt(state.player.x)].join(":");
+  const glBucket = Math.floor(state.time * 2);
+  if (cache && cache.key === glKey) {
+    if (cache.bucket !== glBucket) {
+      const off = document.createElement("canvas");
+      off.width = W; off.height = H;
+      if (drawVistaGL(off.getContext("2d"), W, H, state)) cache = { key: glKey, bucket: glBucket, off };
+    }
+    ctx.drawImage(cache.off, 0, 0);
+    return;
+  }
+  {
+    const off = document.createElement("canvas");
+    off.width = W; off.height = H;
+    if (drawVistaGL(off.getContext("2d"), W, H, state)) {
+      cache = { key: glKey, bucket: glBucket, off };
+      ctx.drawImage(off, 0, 0);
+      return;
+    }
+  }
   const key = [W, H, state.polarity, regionAt(state.player.x)].join(":");
   const bucket = Math.floor(state.time * 2);
   if (!cache || cache.key !== key || cache.bucket !== bucket) {

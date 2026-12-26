@@ -36,22 +36,25 @@ export function drawHud(ctx, W, H, state) {
   text(ctx, `REGION ${state.region + 1}/5 · ${region.name} · ${phase.icon} ${phase.label}`,
        31, 92, "700 16.5px Georgia, serif", "#ffd76e");
   // Thaw + warmth bars under the title block.
-  panel(ctx, 14, 118, 352, 74, 0.6);
+  panel(ctx, 14, 118, 352, 96, 0.6);
   text(ctx, `THAWED ${thaw.percent()}%`, 30, 138, "700 16px Georgia, serif", "#ffb03a");
   bar(ctx, 142, 130, 206, 15, thaw.percent() / 100, "#ffb03a", "#33506b");
   text(ctx, "WARMTH", 30, 163, "700 16px Georgia, serif", player.warmth < 30 ? "#ff8a6e" : "#ffe9b8");
   bar(ctx, 142, 155, 206, 15, Math.max(0, player.warmth) / 100,
       player.warmth < 30 ? "#e2543e" : "#ffcf6e", "#33506b");
   const wind = region.wind;
+  text(ctx, "STAMINA", 30, 183, "700 13px Georgia, serif", state.exhausted ? "#ff8a6e" : "#cfe6d8");
+  bar(ctx, 142, 177, 206, 10, Math.max(0, state.stamina ?? 100) / 100,
+      state.exhausted ? "#e2543e" : "#9fd8a8", "#33506b");
   text(ctx, `${seasonLabel(state.polarity)} · ${modeLabel(player.mode)} · 🌰 ${state.seedCount ?? 0}/3 · day ${state.day}`,
-       30, 183, "700 15px Georgia, serif", state.polarity === "frost" ? "#bfe9ff" : "#ffd76e");
+       30, 203, "700 15px Georgia, serif", state.polarity === "frost" ? "#bfe9ff" : "#ffd76e");
   // Current task card.
   const next = tasks.find((t) => !t.done);
-  panel(ctx, 14, 200, 352, next ? 136 : 64, 0.6);
-  text(ctx, `TASKS ${done}/${tasks.length}`, 30, 222, "700 16.5px Georgia, serif", "#9fd8a8");
+  panel(ctx, 14, 222, 352, next ? 136 : 64, 0.6);
+  text(ctx, `TASKS ${done}/${tasks.length}`, 30, 244, "700 16.5px Georgia, serif", "#9fd8a8");
   // Fifteen ledger ticks, one per task, gold as the chains close.
   for (let i = 0; i < tasks.length; i++) {
-    const x = 130 + i * 15.2, y = 222;
+    const x = 130 + i * 15.2, y = 244;
     ctx.fillStyle = tasks[i].done ? "#e8a33d" : "rgba(255,255,255,0.16)";
     ctx.beginPath(); ctx.arc(x, y, 7.2, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = "rgba(255,233,184,0.6)"; ctx.lineWidth = 1.6; ctx.stroke();
@@ -65,12 +68,12 @@ export function drawHud(ctx, W, H, state) {
     const chain = chainOf(next.id);
     const prog = chain ? chainProgress(chain, new Set(tasks.filter((t) => t.done).map((t) => t.id))) : null;
     if (chain) text(ctx, `${chain.name.toUpperCase()} · STEP ${prog.done + 1}/${prog.total}`,
-                    30, 248, "700 14.5px Georgia, serif", "#ffd76e");
-    text(ctx, `${arrow} ${next.title}`, 30, 274, "700 19.5px Georgia, serif", "#ffffff");
-    wrapText(ctx, `${next.verb}  (${lm.name}, ${dist} m)`, 30, 300, 320, 19,
+                    30, 270, "700 14.5px Georgia, serif", "#ffd76e");
+    text(ctx, `${arrow} ${next.title}`, 30, 296, "700 19.5px Georgia, serif", "#ffffff");
+    wrapText(ctx, `${next.verb}  (${lm.name}, ${dist} m)`, 30, 322, 320, 19,
              "italic 600 15px Georgia, serif", "#d8e8dc");
   } else {
-    text(ctx, "☀ The vale is awake. Free roam — R to refreeze.", 30, 252,
+    text(ctx, "☀ The vale is awake. Free roam — R to refreeze.", 30, 274,
          "italic 700 16px Georgia, serif", "#ffd76e");
   }
   // Compass strip, top centre: landmarks pull you forward.
@@ -226,22 +229,18 @@ function drawHelp(ctx, W, H) {
 // First screen / cover: title, counts, one banner, controls. Nothing else
 // competes with the world — panels arrive once the player is moving.
 function drawMinimalHud(ctx, W, H, state) {
-  panel(ctx, 14, 14, 392, 78, 0.55);
-  text(ctx, "THAWLINE VALE", 30, 40, "700 32px Georgia, serif", "#ffe9b8");
-  text(ctx, COUNTS_LINE, 31, 68, "italic 600 14.5px Georgia, serif", "#cfe6d8");
+  // Canvas-design rule: minimal text as visual accent. No panels on the
+  // cover frame — title, counts, one banner line, controls whispered.
+  text(ctx, "THAWLINE VALE", 34, 42, "700 34px Georgia, serif", "#ffe9b8");
+  text(ctx, COUNTS_LINE, 35, 72, "italic 600 15px Georgia, serif", "#e8f4e4");
   if (state.banner && state.time < state.banner.until) {
-    ctx.font = "700 44px Georgia, serif";
-    const tw = ctx.measureText(state.banner.title).width;
-    ctx.font = "italic 600 22px Georgia, serif";
-    const sw = state.banner.sub ? ctx.measureText(state.banner.sub).width : 0;
-    const bw = Math.max(tw, sw) + 60;
-    panel(ctx, W / 2 + 90 - bw / 2, 58, bw, 98, 0.6);
-    text(ctx, state.banner.title, W / 2 + 90, 92, "700 44px Georgia, serif", "#ffe9b8", "center");
+    text(ctx, state.banner.title, W / 2 + 90, 64, "700 46px Georgia, serif", "#ffe9b8", "center");
     if (state.banner.sub)
-      text(ctx, state.banner.sub, W / 2 + 90, 130, "italic 600 22px Georgia, serif", "#ffffff", "center");
+      text(ctx, state.banner.sub, W / 2 + 90, 102, "italic 600 22px Georgia, serif", "#ffffff", "center");
   }
-  panel(ctx, 14, H - 46, W - 28, 34, 0.45);
+  ctx.globalAlpha = 0.85;
   text(ctx, "WASD move · E task · G plant seed · Q turn orb over · F sled / boat · C vista · M map · R restart",
-       W / 2, H - 29, "600 16px Georgia, serif", "#e8f2e8", "center");
+       W / 2, H - 26, "600 15px Georgia, serif", "#e8f2e8", "center");
+  ctx.globalAlpha = 1;
   if (state.showHelp) drawHelp(ctx, W, H);
 }

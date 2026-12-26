@@ -40,10 +40,40 @@ const state = {
   seedCount: 1, planted: {}, matureSeen: new Set(), refillNoteAt: -99,
   // Two seasons, one orb: Q turns it over and the front runs backwards.
   polarity: THAW,
+  // Game feel layer (GTA/Witcher/RDR2 class): stamina sprint, particles,
+  // camera shake, hit flash, landmark discovery.
+  stamina: 100, exhausted: false, particles: [], shake: 0, hitFlash: 0,
+  discovered: new Set(), sprayTimer: 0,
 };
 
 function banner(title, sub = "", seconds = 3.6) {
   state.banner = { title, sub, until: state.time + seconds };
+}
+// Juice, kept honest: every particle is a thing the world is doing —
+// sled spray, boat wake, orb sparks, task bursts. No floating confetti
+// for its own sake (game-designer: feedback answers the player's verb).
+function spawnParticle(x, y, vx, vy, life, size, colour, gravity = 0) {
+  if (state.particles.length > 420) return;
+  state.particles.push({ x, y, vx, vy, life, maxLife: life, size, colour, gravity });
+}
+function burst(x, y, colour, n = 26, speed = 190) {
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + Math.random() * 0.4;
+    const v = speed * (0.45 + Math.random() * 0.75);
+    spawnParticle(x, y - 30, Math.cos(a) * v, Math.sin(a) * v - 70,
+      0.7 + Math.random() * 0.6, 3 + Math.random() * 4, colour, 260);
+  }
+}
+function updateParticles(dt) {
+  for (const pt of state.particles) {
+    pt.life -= dt;
+    pt.vy += pt.gravity * dt;
+    pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+    pt.vx *= 1 - 1.6 * dt;
+  }
+  state.particles = state.particles.filter((pt) => pt.life > 0);
+  state.shake = Math.max(0, state.shake - dt * 26);
+  state.hitFlash = Math.max(0, state.hitFlash - dt * 2.6);
 }
 
 function resetWorld() {
@@ -57,6 +87,8 @@ function resetWorld() {
   state.won = false; state.wonDismissed = false; state.marker = null;
   state.seedCount = 1; state.planted = {}; state.matureSeen = new Set();
   state.polarity = THAW; state.minimalHud = true; state.vista = false;
+  state.stamina = 100; state.exhausted = false; state.particles = [];
+  state.shake = 0; state.hitFlash = 0; state.discovered = new Set();
   spawnCritters();
 }
 function spawnCritters() {
@@ -310,6 +342,8 @@ function completeTask(task, lm) {
     else state.thaw.thawCircle(lm.x, lm.y, 560);
     sub = `${chain.name} complete — ${winter ? "winter" : "warmth"} rolls outward in a wide ring`;
   }
+  burst(lm.x, lm.y, winter ? "#9fdcff" : "#ffcf6e", 34, 230);
+  state.shake = Math.max(state.shake, 3);
   banner(`✓ ${task.title}`, sub, 4.2);
   if (task.id === "t8") sfx.bell(); else sfx.task();
   save();
@@ -322,6 +356,8 @@ function completeTask(task, lm) {
 // melted the lake eastward now lays ice roads back across it.
 function flipOrb() {
   state.polarity = flipPolarity(state.polarity);
+  burst(state.orb.x, state.orb.y, state.polarity === FROST ? "#9fdcff" : "#ffb03a", 30, 210);
+  state.shake = Math.max(state.shake, 4);
   const b = flipBanner(state.polarity);
   banner(b.title, b.sub, 3.8);
   sfx.mount();
@@ -444,13 +480,36 @@ function update(dt) {
   const deck = p.mode === "foot" ? deckFactorAt(p.x, p.y, state.planted) : 0;
   if (deck) factor = Math.max(factor, deck); // grown crossings carry you fast
   if (p.mode === "boat" && factor === 0) factor = 0.16; // poled along the ice edge
-  const hurry = keys.has("ShiftLeft") || keys.has("ShiftRight") ? 1.45 : 1;
+  // Sprint is a stamina verb (Witcher/RDR2): burst speed, real cost,
+  // exhausted lockout so mashing Shift is a decision, not a default.
+  const wantSprint = (keys.has("ShiftLeft") || keys.has("ShiftRight")) && len && p.mode === "foot";
+  if (state.exhausted && state.stamina > 28) state.exhausted = false;
+  const sprinting = wantSprint && !state.exhausted && state.stamina > 0;
+  if (sprinting) {
+    state.stamina = Math.max(0, state.stamina - 27 * dt);
+    if (state.stamina <= 0) state.exhausted = true;
+  } else {
+    state.stamina = Math.min(100, state.stamina + (len ? 13 : 21) * dt);
+  }
+  const hurry = sprinting ? 1.5 : 1;
   const base = p.mode === "foot" ? 252 : 308;
   const targetVx = len ? (ix / len) * base * factor * hurry : 0;
   const targetVy = len ? (iy / len) * base * factor * hurry : 0;
-  const grip = p.mode === "foot" ? 10 : 3.2; // vehicles carry momentum
+  // Handling feel per mount (GTA vehicles): feet stop on a coin, the boat
+  // wallows into turns, the sled glides long and drifts sideways.
+  const grip = p.mode === "foot" ? (len ? 9 : 13)
+    : p.mode === "boat" ? (len ? 1.7 : 1.1) : (len ? 2.5 : 0.85);
   p.vx += (targetVx - p.vx) * Math.min(1, grip * dt);
   p.vy += (targetVy - p.vy) * Math.min(1, grip * dt);
+  if (p.mode !== "foot" && p.speed > 30) {
+    // Lateral drift: kill sideways velocity slowly so turns carve.
+    const fx = Math.cos(p.angle), fy = Math.sin(p.angle);
+    const fwd = p.vx * fx + p.vy * fy;
+    const latX = p.vx - fx * fwd, latY = p.vy - fy * fwd;
+    const latGrip = p.mode === "sled" ? 1.5 : 2.4;
+    p.vx -= latX * Math.min(1, latGrip * dt);
+    p.vy -= latY * Math.min(1, latGrip * dt);
+  }
   // Wind shoves you sideways in the high regions, harder on the sled.
   const region = REGIONS[state.region];
   const gust = Math.sin(state.time * 0.7) * 0.6 + Math.sin(state.time * 2.3) * 0.4;
@@ -471,8 +530,39 @@ function update(dt) {
   else p.vy = 0;
   p.speed = Math.hypot(p.vx, p.vy);
   if (p.speed > 14) {
-    p.angle = Math.atan2(p.vy, p.vx);
+    const want = Math.atan2(p.vy, p.vx);
+    let diff = want - p.angle;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    const turnRate = p.mode === "foot" ? 16 : p.mode === "boat" ? 2.1 : 3.1;
+    p.angle += Math.max(-turnRate * dt, Math.min(turnRate * dt, diff));
     if (Math.abs(p.vx) > 12) p.face = p.vx > 0 ? 1 : -1;
+  }
+  // Wake, spray and footfall dust: speed you can see (RDR2 mount feel).
+  state.sprayTimer -= dt;
+  if (p.speed > 90 && state.sprayTimer <= 0) {
+    state.sprayTimer = p.mode === "foot" ? 0.09 : 0.035;
+    const bx = p.x - Math.cos(p.angle) * 26, by = p.y - Math.sin(p.angle) * 18 + 8;
+    const colour = p.mode === "boat" ? "rgba(220,242,252,0.9)"
+      : thawedHere ? "rgba(190,220,170,0.8)" : "rgba(245,250,255,0.95)";
+    spawnParticle(bx + (Math.random() - 0.5) * 22, by + (Math.random() - 0.5) * 10,
+      -p.vx * 0.22 + (Math.random() - 0.5) * 60, -34 - Math.random() * 46,
+      0.55 + Math.random() * 0.4, 3.5 + Math.random() * 4.5, colour, 190);
+  }
+  if (Math.random() < dt * 7) // orb sparks drift off the cage
+    spawnParticle(state.orb.x + (Math.random() - 0.5) * 44, state.orb.y - 16,
+      (Math.random() - 0.5) * 26, -26 - Math.random() * 30, 0.9,
+      2.4 + Math.random() * 2.4, state.polarity === FROST ? "#9fdcff" : "#ffcf6e", -24);
+  updateParticles(dt);
+  // Discovery: walking into a landmark for the first time is an event
+  // (RDR2/Witcher exploration reward), not just a task checkbox.
+  for (const lm of LANDMARKS) {
+    if (!state.discovered.has(lm.id) && Math.hypot(p.x - lm.x, p.y - lm.y) < 250) {
+      state.discovered.add(lm.id);
+      burst(lm.x, lm.y, "#ffe9b8", 18, 150);
+      if (!state.banner || state.time > state.banner.until)
+        banner(`◆ ${lm.name}`, "discovered — the vale keeps what you find", 3.0);
+    }
   }
   if (p.mode === "foot" && p.speed > 60) {
     state.stepTimer -= dt;
@@ -560,12 +650,17 @@ function update(dt) {
   // Camera follows, pulling back a little at vehicle speed.
   // Witcher-close: hero stays prominent, vista opens ahead of the shoulder.
   if (state.elapsed > 25) state.minimalHud = false;
-  state.camera.zoomTarget = state.vista ? state.camera.zoom : p.mode === "foot" ? 1.18 : 1.0;
+  // Camera grammar (GTA/RDR2): lagged follow, velocity lookahead so the
+  // road ahead is framed, and a slow pull-back as speed builds.
+  const speedT = Math.min(1, p.speed / 380);
+  state.camera.zoomTarget = state.vista ? state.camera.zoom
+    : p.mode === "foot" ? 1.18 - speedT * 0.13 : 1.02 - speedT * 0.17;
   const cam = state.camera;
-  cam.zoom += (cam.zoomTarget - cam.zoom) * Math.min(1, 2.2 * dt);
-  const lookX = p.x + Math.cos(p.angle) * 90, lookY = p.y + Math.sin(p.angle) * 54 - 30;
-  cam.x += (lookX - cam.x) * Math.min(1, 3.4 * dt);
-  cam.y += (lookY - cam.y) * Math.min(1, 3.4 * dt);
+  cam.zoom += (cam.zoomTarget - cam.zoom) * Math.min(1, 1.7 * dt);
+  const lookX = p.x + Math.cos(p.angle) * 80 + p.vx * 0.34;
+  const lookY = p.y + Math.sin(p.angle) * 48 + p.vy * 0.26 - 30;
+  cam.x += (lookX - cam.x) * Math.min(1, 2.7 * dt);
+  cam.y += (lookY - cam.y) * Math.min(1, 2.7 * dt);
   const halfW = W / 2 / cam.zoom, halfH = H / 2 / cam.zoom;
   cam.x = Math.max(halfW - 470, Math.min(WORLD.w - halfW + 470, cam.x));
   cam.y = Math.max(halfH - 430, Math.min(WORLD.h - halfH + 300, cam.y));
@@ -600,6 +695,9 @@ function updateCritters(dt) {
       state.hurtCooldown = 1.6;
       p.warmth = Math.max(4, p.warmth - 13);
       p.vx += (p.x - wolf.x) * 4.2; p.vy += (p.y - wolf.y) * 4.2;
+      state.shake = Math.max(state.shake, 7);
+      state.hitFlash = 1;
+      burst(p.x, p.y, "#e2543e", 14, 160);
       banner("A WOLF SNAPS AT YOUR HEELS", "stay close to the Thawheart — warmth scatters them", 2.4);
       sfx.wolf();
     }
@@ -609,9 +707,16 @@ function updateCritters(dt) {
     // By day they range the village; as dark falls the wander shrinks and
     // they gather in toward home and the campfire, lanterns out.
     const range = 150 * (1 - dark * 0.72);
-    v.x = v.home[0] + Math.sin(state.time * 0.24 + v.phase) * range;
-    v.y = v.home[1] + Math.sin(state.time * 0.41 + v.phase * 1.7) * 44 * (1 - dark * 0.5);
-    v.face = Math.cos(state.time * 0.24 + v.phase) > 0 ? 1 : -1;
+    const nearPlayer = Math.hypot(state.player.x - v.x, state.player.y - v.y) < 210
+      && state.thaw.isThawed(v.x, v.y);
+    if (nearPlayer) {
+      // Villagers notice the hauler: stop, turn, face you (RDR2 townsfolk).
+      v.face = state.player.x > v.x ? 1 : -1;
+    } else {
+      v.x = v.home[0] + Math.sin(state.time * 0.24 + v.phase) * range;
+      v.y = v.home[1] + Math.sin(state.time * 0.41 + v.phase * 1.7) * 44 * (1 - dark * 0.5);
+      v.face = Math.cos(state.time * 0.24 + v.phase) > 0 ? 1 : -1;
+    }
   }
   for (const deer of state.deer) {
     // Herds drift around their meadow, graze, and shy away from the orb's
@@ -661,7 +766,9 @@ function render() {
     y0: cam.y - H / 2 / cam.zoom, y1: cam.y + H / 2 / cam.zoom,
   };
   ctx.save();
-  ctx.translate(W / 2, H / 2);
+  const shakeX = state.shake ? (Math.random() - 0.5) * state.shake : 0;
+  const shakeY = state.shake ? (Math.random() - 0.5) * state.shake : 0;
+  ctx.translate(W / 2 + shakeX, H / 2 + shakeY);
   ctx.scale(cam.zoom, cam.zoom);
   ctx.translate(-cam.x, -cam.y);
   drawGround(ctx, view, thaw, time);
@@ -759,7 +866,42 @@ function render() {
   for (const bird of state.birds)
     if (dark < 0.35 && inView(bird.x, bird.y, 60) && thaw.warmthAt(bird.x, bird.y) > 0.35)
       drawBird(ctx, bird, time);
+  for (const pt of state.particles) {
+    ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife) * 0.9;
+    ctx.fillStyle = pt.colour;
+    ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
   ctx.restore();
+  // Off-screen objective marker (Witcher): the next task is always
+  // findable without opening the map — diamond + distance at screen edge.
+  if (next && !state.minimalHud) {
+    const lm = landmark(next.at);
+    const sx = W / 2 + (lm.x - cam.x) * cam.zoom;
+    const sy = H / 2 + (lm.y - cam.y) * cam.zoom;
+    if (sx < 60 || sx > W - 60 || sy < 90 || sy > H - 90) {
+      const ex = Math.max(56, Math.min(W - 56, sx));
+      const ey = Math.max(96, Math.min(H - 96, sy));
+      const dist = Math.round(Math.hypot(state.player.x - lm.x, state.player.y - lm.y) / 10);
+      ctx.fillStyle = "rgba(13,30,40,0.72)";
+      ctx.beginPath(); ctx.roundRect(ex - 42, ey - 24, 84, 48, 10); ctx.fill();
+      ctx.strokeStyle = "rgba(255,138,110,0.8)"; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.roundRect(ex - 42, ey - 24, 84, 48, 10); ctx.stroke();
+      ctx.fillStyle = "#ff8a6e";
+      ctx.font = "700 22px Georgia, serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("◆", ex, ey - 8);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 15px Georgia, serif";
+      ctx.fillText(`${dist} m`, ex, ey + 13);
+    }
+  }
+  if (state.hitFlash > 0) {
+    const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.75);
+    g.addColorStop(0, "rgba(190,40,30,0)");
+    g.addColorStop(1, `rgba(190,40,30,${state.hitFlash * 0.42})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
   drawDayNight(ctx, state);
   drawWeather(ctx, state);
   // Cold closes in as warmth falls: frost creeping from the screen edges.
