@@ -174,9 +174,9 @@ export function drawMapScreen(ctx, W, H, state) {
   ctx.closePath(); ctx.fill();
   ctx.strokeStyle = "#fff8e8"; ctx.lineWidth = 2.4; ctx.stroke();
   ctx.restore();
-  ctx.fillStyle = "#ffc93e";
+  ctx.fillStyle = state.polarity === "frost" ? "#7cc7ee" : "#ffc93e";
   ctx.beginPath(); ctx.arc(ox + state.orb.x * scale, oy + state.orb.y * scale, 8, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = "#e08a1e"; ctx.lineWidth = 2.4; ctx.stroke();
+  ctx.strokeStyle = state.polarity === "frost" ? "#1f7fc4" : "#e08a1e"; ctx.lineWidth = 2.4; ctx.stroke();
   // Legend along the bottom of the parchment.
   ctx.textAlign = "left";
   ctx.font = "600 19px Georgia, serif";
@@ -198,7 +198,7 @@ export function drawMapScreen(ctx, W, H, state) {
   ctx.textAlign = "right";
   ctx.fillStyle = "#6e5136";
   ctx.font = "italic 19px Georgia, serif";
-  ctx.fillText("M or Esc to close", ox + mw, ly);
+  ctx.fillText("Q turns the orb over · M or Esc to close", ox + mw, ly);
 }
 
 export function drawMinimap(ctx, W, state) {

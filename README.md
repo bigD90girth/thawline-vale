@@ -11,7 +11,7 @@ browser at https://bigd90girth.github.io/thawline-vale/game/
 Haul a little sun across a frozen vale. Wherever its warmth passes, the
 world changes for good.
 
-5 regions · 12 landmarks · 12 tasks · 6 worldseeds · 3 ways to cross
+5 regions · 12 landmarks · 15 tasks · 6 worldseeds · 2 seasons · 3 ways to cross
 
 The vale froze in the middle of summer, and you are the one dragging summer
 back. The Thawheart is a caged orb of sunlight on a rope. It melts a circle
@@ -21,8 +21,12 @@ is open water by afternoon, so you sail back. The snow road turns to packed
 earth and grass. Hush Falls stops being a wall of icicles and starts being
 a river again, and the mill wheel down in Millrace finally turns. The
 orchard terraces break into blossom. The ice bridge behind you is just
-river now. Nothing refreezes while you play, so the map you finish with is
-one you made by walking.
+river now. And then you press Q and turn the orb over. The little sun has
+a winter side — the Frostheart — and wherever it passes, open water skins
+back into ice, the green road goes white, and the lake you sailed in the
+morning is a sled road by afternoon. Two seasons, one rope. Some routes
+only exist in summer and some only exist in winter, so the map you finish
+with is one you made by walking, in both directions.
 
 You cross the vale three ways, and the season decides which one works. On
 foot you can go anywhere, slowly, and wading thawed water is miserable. A
@@ -30,11 +34,16 @@ sled flies over ice and snow road and drags through grass. A boat only
 floats once the water has melted, and then it is the fastest thing in the
 vale. Press F where a crossing makes sense and the game offers it.
 
-Twelve tasks in four chains of three pull you east along the old road:
-relight the First Beacon, wake the Pale Lighthouse, open Pinefall Gate,
-empty Wolf Hollow, free the falls, sail to the mill wheel, ferry seed to
-the orchard, plant the bridge seed, grow the orchard row, ring the terrace
-bell, anchor the storm, and light the Sunspire at the far end of the pass.
+Fifteen tasks in five chains of three pull you east along the old road,
+then home again: relight the First Beacon, wake the Pale Lighthouse, open
+Pinefall Gate, empty Wolf Hollow, free the falls, sail to the mill wheel,
+ferry seed to the orchard, plant the bridge seed, grow the orchard row,
+ring the terrace bell, anchor the storm, and light the Sunspire at the far
+end of the pass. Then the Return Chain asks for the opposite of everything
+before it — refreeze the lake road, freeze the river crossing beside the
+bridge tree you grew, and bring winter back under the lighthouse. Those
+three refuse to complete on thawed ground, or with the summer orb still
+turned up. You have to lay the ice yourself.
 Most of them refuse to complete until the ground under them has thawed,
 which is the game in miniature. You cannot tick the list. You have to
 carry the weather there first. Finish a whole chain and warmth rolls
@@ -96,9 +105,10 @@ Click anywhere to drop a route marker and walk to it.
 - Mouse click sets a route marker
 - E to do the task you are standing at
 - G to plant a worldseed at a glowing mound (thawed ground, seed in hand)
+- Q to turn the orb over: Thawheart melts, Frostheart refreezes ice roads
 - F to take the sled, launch the boat, or step off
 - C for the first-person vista, M for the map, Esc to close either
-- R to refreeze the vale and start over, P for sound on or off
+- R to restart the vale, P for sound on or off
 
 Your thaw line is saved in the browser, so leaving and coming back picks
 up exactly where the melt stopped.
@@ -119,11 +129,13 @@ blossom.
 ## Source layout
 
 Each file in `game/src/` has one job. `data.js` is the vale itself: five
-regions, twelve landmarks, twelve tasks in four chains, the old road, and
-the terrain maths. `seeds.js` is the second verb — six worldseed sites,
+regions, twelve landmarks, fifteen tasks in five chains, the old road, and
+the terrain maths. `seasons.js` is the orb turning over — thaw and frost
+polarity, what each season does to warmth and wolves, and why a return task
+needs winter still turned up. `seeds.js` is the planting verb — six worldseed sites,
 growth stages, grown crossings, calm ground — plus the Sunspire storm wall
 and the maths that calms it.
-`thaw.js` is the signature mechanic, the persistent thaw grid and the
+`thaw.js` is the signature mechanic, the persistent thaw/freeze grid and the
 speed table where sled, boat and boots flip with the season. `terrain.js`
 paints ground, route ribbon, trees, houses and every landmark.
 `actors.js` draws the hauler, the Thawheart, sled, boat, wolves, villagers,

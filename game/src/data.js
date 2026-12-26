@@ -1,5 +1,5 @@
-// The vale itself: five regions west to east, twelve named landmarks, twelve
-// tasks in four chains, and the old road that stitches them together. Pure data and terrain
+// The vale itself: five regions west to east, twelve named landmarks, fifteen
+// tasks in five chains, and the old road that stitches them together. Pure data and terrain
 // maths, no DOM, so the tests can import it straight into Node.
 
 export const WORLD = { w: 3800, h: 2400 };
@@ -34,11 +34,11 @@ export const LANDMARKS = [
 ];
 export const landmark = (id) => LANDMARKS.find((l) => l.id === id);
 
-// Twelve tasks in four chains of three. `needs` is checked when you press E
+// Fifteen tasks in five chains of three. `needs` is checked when you press E
 // at the marker: some want the ground thawed first, one wants you arriving
-// by boat, three want a worldseed planted in thawed ground (G works too).
-// Array order is the road east, so "next task" always points the way you
-// are already hauling.
+// by boat, three want a worldseed planted in thawed ground (G works too),
+// and the last three want the opposite — ground refrozen by the Frostheart
+// (Q turns the orb over). Array order is the road east, then the road home.
 export const TASKS = [
   { id: "t1", title: "Relight the First Beacon", at: "shrine",    needs: "thawed", verb: "Haul the Thawheart close, then press E." },
   { id: "t2", title: "Wake the Pale Lighthouse", at: "lighthouse",needs: "thawed", verb: "Thaw the shore beneath it, then press E." },
@@ -52,9 +52,12 @@ export const TASKS = [
   { id: "t8", title: "Ring the Terrace Bell",    at: "bell",      needs: "any",    verb: "One good pull. The vale hears it. Press E." },
   { id: "t12",title: "Anchor the Storm",         at: "pass",      needs: "seed",   verb: "Thaw the pass, plant a worldseed, and hold the storm back." },
   { id: "t9", title: "Light the Sunspire",       at: "spire",     needs: "thawed", verb: "Carry summer up the storm pass. Press E." },
+  { id: "t13",title: "Refreeze the Lake Road",   at: "dock",      needs: "frozen", verb: "Q turns the orb to winter. Freeze the lake back into a sled road." },
+  { id: "t14",title: "Freeze the River Crossing",at: "bridge",    needs: "frozen", verb: "The bridge tree grew. Now lay ice beside it and cross on a sled." },
+  { id: "t15",title: "Bring Winter Home",        at: "lighthouse",needs: "frozen", verb: "Refreeze the shore under the lighthouse. Both seasons, one vale." },
 ];
 
-// Four chains of three: finish one and warmth rolls outward in a burst.
+// Five chains of three: finish one and the season rolls outward in a burst.
 // The worldseed chain is the second verb in miniature — ferry seed east,
 // grow the bridge the thaw took away, then grow food where you stand.
 export const CHAINS = [
@@ -62,6 +65,7 @@ export const CHAINS = [
   { id: "river", name: "River Chain",     tasks: ["t1", "t5", "t6"] },
   { id: "seed",  name: "Worldseed Chain", tasks: ["t7", "t10", "t11"] },
   { id: "storm", name: "Storm Chain",     tasks: ["t8", "t12", "t9"] },
+  { id: "return",name: "Return Chain",    tasks: ["t13", "t14", "t15"] },
 ];
 export function chainOf(taskId) {
   return CHAINS.find((c) => c.tasks.includes(taskId)) || null;
@@ -169,4 +173,4 @@ export function scatter() {
   return { trees, rocks, houses, reeds, flowers, lamps };
 }
 
-export const COUNTS_LINE = "5 regions · 12 landmarks · 12 tasks · 6 worldseeds";
+export const COUNTS_LINE = "5 regions · 12 landmarks · 15 tasks · 6 worldseeds · 2 seasons";

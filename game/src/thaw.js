@@ -48,6 +48,24 @@ export class ThawGrid {
       }
     return flipped;
   }
+  // The reverse front: the Frostheart flips thawed cells back to frozen.
+  // An ice road laid over open water is the same grid, read backwards —
+  // sled, wolves and warmth all follow without a second world model.
+  freezeCircle(x, y, radius) {
+    let flipped = 0;
+    const c0 = Math.max(0, Math.floor((x - radius) / CELL));
+    const c1 = Math.min(this.cols - 1, Math.floor((x + radius) / CELL));
+    const r0 = Math.max(0, Math.floor((y - radius) / CELL));
+    const r1 = Math.min(this.rows - 1, Math.floor((y + radius) / CELL));
+    for (let cy = r0; cy <= r1; cy++)
+      for (let cx = c0; cx <= c1; cx++) {
+        const px = cx * CELL + CELL / 2, py = cy * CELL + CELL / 2;
+        if (Math.hypot(px - x, py - y) > radius) continue;
+        const i = this.idx(cx, cy);
+        if (this.cells[i]) { this.cells[i] = 0; this.thawedCount--; flipped++; }
+      }
+    return flipped;
+  }
   // Starting state: the south-west corner already remembers summer, and the
   // front runs diagonally so the first screen shows both worlds at once.
   thawDiagonal(frontX, slope = 0.55) {

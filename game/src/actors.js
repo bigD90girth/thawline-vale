@@ -1,4 +1,4 @@
-// Everything that moves: the hauler, the Thawheart orb on its rope, the sled
+// Everything that moves: the hauler, the two-season orb on its rope, the sled
 // and boat you cross the vale with, and the wolves who object to summer.
 
 function shadow(ctx, x, y, rx, ry) {
@@ -8,50 +8,93 @@ function shadow(ctx, x, y, rx, ry) {
 
 // The Thawheart: a caged little sun you haul behind you. Its glow is the
 // thaw radius made visible, so the player can see exactly what they melt.
-export function drawOrb(ctx, orb, time, radius) {
+export function drawOrb(ctx, orb, time, radius, polarity = "thaw") {
+  const frost = polarity === "frost";
   const bob = Math.sin(time * 2.2) * 4;
   const x = orb.x, y = orb.y - 34 + bob;
   const g = ctx.createRadialGradient(x, y, 6, x, y, radius);
-  g.addColorStop(0, "rgba(255,214,110,0.50)");
-  g.addColorStop(0.45, "rgba(255,176,72,0.20)");
-  g.addColorStop(1, "rgba(255,160,60,0)");
+  if (frost) {
+    g.addColorStop(0, "rgba(190,232,255,0.55)");
+    g.addColorStop(0.45, "rgba(120,200,250,0.22)");
+    g.addColorStop(1, "rgba(110,190,245,0)");
+  } else {
+    g.addColorStop(0, "rgba(255,214,110,0.50)");
+    g.addColorStop(0.45, "rgba(255,176,72,0.20)");
+    g.addColorStop(1, "rgba(255,160,60,0)");
+  }
   ctx.fillStyle = g;
   ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
   shadow(ctx, orb.x, orb.y + 8, 30, 9);
-  // Melt ring where warmth meets ice.
-  ctx.strokeStyle = "rgba(255,196,92,0.55)";
+  // The front ring where the orb's season meets the other one.
+  ctx.strokeStyle = frost ? "rgba(150,220,255,0.75)" : "rgba(255,196,92,0.55)";
   ctx.lineWidth = 3; ctx.setLineDash([14, 12]);
   ctx.beginPath(); ctx.ellipse(orb.x, orb.y + 6, radius * 0.94, radius * 0.94, 0, 0, Math.PI * 2); ctx.stroke();
   ctx.setLineDash([]);
-  // Rays.
-  ctx.strokeStyle = "#ffb03a"; ctx.lineWidth = 6; ctx.lineCap = "round";
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2 + time * 0.7;
-    const r0 = 34, r1 = 48 + Math.sin(time * 5 + i * 1.7) * 6;
-    ctx.beginPath();
-    ctx.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0);
-    ctx.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1);
-    ctx.stroke();
+  if (frost) {
+    // A caged winter: crystal shards instead of rays, snow falling out of it.
+    ctx.strokeStyle = "#5db9ec"; ctx.lineWidth = 6; ctx.lineCap = "round";
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 - time * 0.45;
+      const r0 = 30, r1 = 52 + Math.sin(time * 4 + i * 2.1) * 5;
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0);
+      ctx.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1);
+      ctx.moveTo(x + Math.cos(a + 0.32) * (r1 - 12), y + Math.sin(a + 0.32) * (r1 - 12));
+      ctx.lineTo(x + Math.cos(a) * (r1 - 4), y + Math.sin(a) * (r1 - 4));
+      ctx.stroke();
+    }
+    const core = ctx.createRadialGradient(x - 10, y - 12, 4, x, y, 36);
+    core.addColorStop(0, "#eaf7ff"); core.addColorStop(0.5, "#7cc7ee"); core.addColorStop(1, "#1f7fc4");
+    ctx.fillStyle = core;
+    ctx.beginPath(); ctx.arc(x, y, 34, 0, Math.PI * 2); ctx.fill();
+    // Snowflake face, big enough to read at thumbnail size.
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 5.5;
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI + time * 0.3;
+      ctx.beginPath();
+      ctx.moveTo(x - Math.cos(a) * 20, y - Math.sin(a) * 20);
+      ctx.lineTo(x + Math.cos(a) * 20, y + Math.sin(a) * 20);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "rgba(255,255,255,0.95)";
+    for (let i = 0; i < 12; i++) {
+      const t = (time * 0.4 + i / 12) % 1;
+      const ex = x + Math.sin(i * 2.7 + time * 1.6) * (18 + t * 44);
+      ctx.globalAlpha = 1 - t * 0.7;
+      ctx.beginPath(); ctx.arc(ex, y - 6 + t * 86, 3.2 - t * 1.2, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  } else {
+    // Rays.
+    ctx.strokeStyle = "#ffb03a"; ctx.lineWidth = 6; ctx.lineCap = "round";
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + time * 0.7;
+      const r0 = 34, r1 = 48 + Math.sin(time * 5 + i * 1.7) * 6;
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0);
+      ctx.lineTo(x + Math.cos(a) * r1, y + Math.sin(a) * r1);
+      ctx.stroke();
+    }
+    const core = ctx.createRadialGradient(x - 10, y - 12, 4, x, y, 36);
+    core.addColorStop(0, "#fff6d8"); core.addColorStop(0.55, "#ffd76e"); core.addColorStop(1, "#ff9a2e");
+    ctx.fillStyle = core;
+    ctx.beginPath(); ctx.arc(x, y, 34, 0, Math.PI * 2); ctx.fill();
+    // Rising embers.
+    ctx.fillStyle = "rgba(255,190,90,0.9)";
+    for (let i = 0; i < 10; i++) {
+      const t = (time * 0.5 + i / 10) % 1;
+      const ex = x + Math.sin(i * 2.4 + time * 2) * (16 + t * 30);
+      ctx.globalAlpha = 1 - t;
+      ctx.beginPath(); ctx.arc(ex, y - 20 - t * 74, 3.4 - t * 1.8, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
   }
-  const core = ctx.createRadialGradient(x - 10, y - 12, 4, x, y, 36);
-  core.addColorStop(0, "#fff6d8"); core.addColorStop(0.55, "#ffd76e"); core.addColorStop(1, "#ff9a2e");
-  ctx.fillStyle = core;
-  ctx.beginPath(); ctx.arc(x, y, 34, 0, Math.PI * 2); ctx.fill();
-  // Iron cage bands the hauler actually pulls on.
+  // Iron cage bands the hauler actually pulls on, either season up.
   ctx.strokeStyle = "#5a4632"; ctx.lineWidth = 5;
   ctx.beginPath(); ctx.ellipse(x, y, 36, 13, 0, 0, Math.PI * 2); ctx.stroke();
   ctx.beginPath(); ctx.ellipse(x, y, 13, 36, 0, 0, Math.PI * 2); ctx.stroke();
   ctx.fillStyle = "#5a4632";
   ctx.beginPath(); ctx.arc(x, y - 40, 7, 0, Math.PI * 2); ctx.fill();
-  // Rising embers.
-  ctx.fillStyle = "rgba(255,190,90,0.9)";
-  for (let i = 0; i < 10; i++) {
-    const t = (time * 0.5 + i / 10) % 1;
-    const ex = x + Math.sin(i * 2.4 + time * 2) * (16 + t * 30);
-    ctx.globalAlpha = 1 - t;
-    ctx.beginPath(); ctx.arc(ex, y - 20 - t * 74, 3.4 - t * 1.8, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.globalAlpha = 1;
 }
 
 export function drawRope(ctx, player, orb, time) {

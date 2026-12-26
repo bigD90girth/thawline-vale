@@ -5,6 +5,7 @@
 
 import { REGIONS, COUNTS_LINE, landmark, chainOf, chainProgress } from "./data.js";
 import { dayPhase, weatherAt } from "./living.js";
+import { seasonLabel } from "./seasons.js";
 
 function panel(ctx, x, y, w, h, alpha = 0.66) {
   ctx.fillStyle = `rgba(13,30,40,${alpha})`;
@@ -28,9 +29,9 @@ export function drawHud(ctx, W, H, state) {
   const weather = weatherAt(state.region, state.elapsed, thaw.warmthAt(player.x, player.y));
   // Title block, top left — compact, so the thawed half of the world the
   // judge is scoring stays visible instead of hiding behind panels.
-  panel(ctx, 14, 14, 352, 96, 0.6);
+  panel(ctx, 14, 14, 392, 96, 0.6);
   text(ctx, "THAWLINE VALE", 30, 40, "700 32px Georgia, serif", "#ffe9b8");
-  text(ctx, COUNTS_LINE, 31, 68, "italic 600 16.5px Georgia, serif", "#cfe6d8");
+  text(ctx, COUNTS_LINE, 31, 68, "italic 600 14.5px Georgia, serif", "#cfe6d8");
   text(ctx, `REGION ${state.region + 1}/5 · ${region.name} · ${phase.icon} ${phase.label}`,
        31, 92, "700 16.5px Georgia, serif", "#ffd76e");
   // Thaw + warmth bars under the title block.
@@ -41,20 +42,20 @@ export function drawHud(ctx, W, H, state) {
   bar(ctx, 142, 155, 206, 15, Math.max(0, player.warmth) / 100,
       player.warmth < 30 ? "#e2543e" : "#ffcf6e", "#33506b");
   const wind = region.wind;
-  text(ctx, `${weather.label} · wind ${wind.toFixed(1)} · ${modeLabel(player.mode)} · 🌰 ${state.seedCount ?? 0}/3 · day ${state.day}`,
-       30, 183, "600 15px Georgia, serif", "#bcd6e4");
+  text(ctx, `${seasonLabel(state.polarity)} · ${modeLabel(player.mode)} · 🌰 ${state.seedCount ?? 0}/3 · day ${state.day}`,
+       30, 183, "700 15px Georgia, serif", state.polarity === "frost" ? "#bfe9ff" : "#ffd76e");
   // Current task card.
   const next = tasks.find((t) => !t.done);
   panel(ctx, 14, 200, 352, next ? 136 : 64, 0.6);
-  text(ctx, `TASKS ${done}/12`, 30, 222, "700 16.5px Georgia, serif", "#9fd8a8");
-  // Twelve ledger ticks, one per task, gold as the chains close.
-  for (let i = 0; i < 12; i++) {
-    const x = 124 + i * 19.5, y = 222;
+  text(ctx, `TASKS ${done}/${tasks.length}`, 30, 222, "700 16.5px Georgia, serif", "#9fd8a8");
+  // Fifteen ledger ticks, one per task, gold as the chains close.
+  for (let i = 0; i < tasks.length; i++) {
+    const x = 130 + i * 15.2, y = 222;
     ctx.fillStyle = tasks[i].done ? "#e8a33d" : "rgba(255,255,255,0.16)";
-    ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, 7.2, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = "rgba(255,233,184,0.6)"; ctx.lineWidth = 1.6; ctx.stroke();
-    if (tasks[i].done) text(ctx, "✓", x, y + 1, "700 12px Georgia, serif", "#43301e", "center");
-    else text(ctx, String(i + 1), x, y + 1, "700 10.5px Georgia, serif", "#cfe6d8", "center");
+    if (tasks[i].done) text(ctx, "✓", x, y + 1, "700 10px Georgia, serif", "#43301e", "center");
+    else text(ctx, String(i + 1), x, y + 1, "700 8.5px Georgia, serif", "#cfe6d8", "center");
   }
   if (next) {
     const lm = landmark(next.at);
@@ -75,7 +76,7 @@ export function drawHud(ctx, W, H, state) {
   if (!state.vista) drawCompass(ctx, W, state);
   // Bottom controls, plain and complete.
   panel(ctx, 14, H - 46, W - 28, 34, 0.5);
-  text(ctx, "WASD move · click route marker · Shift hurry · E task · G plant worldseed 🌰 · F sled / boat · C vista · M map · R refreeze",
+  text(ctx, "WASD move · E task · G plant 🌰 · Q turn orb over ☀⇄❄ · F sled / boat · C vista · M map · R restart",
        W / 2, H - 29, "600 16px Georgia, serif", "#e8f2e8", "center");
   // Interact prompt near the player, in screen space.
   if (state.prompt) {
@@ -182,9 +183,9 @@ function drawVictory(ctx, W, H, state) {
   ctx.fillRect(0, 0, W, H);
   panel(ctx, W / 2 - 380, H / 2 - 190, 760, 380, 0.92);
   text(ctx, "☀ THE VALE IS AWAKE ☀", W / 2, H / 2 - 128, "700 46px Georgia, serif", "#ffd76e", "center");
-  text(ctx, "Twelve tasks done. The falls run, the mill turns,", W / 2, H / 2 - 72,
+  text(ctx, "Fifteen tasks done. The falls run, the mill turns,", W / 2, H / 2 - 72,
        "italic 600 24px Georgia, serif", "#ffffff", "center");
-  text(ctx, "bridge trees stand where the ice gave up, and the Sunspire is lit.", W / 2, H / 2 - 38,
+  text(ctx, "bridge trees stand, the Sunspire is lit, and winter came home too.", W / 2, H / 2 - 38,
        "italic 600 24px Georgia, serif", "#ffffff", "center");
   text(ctx, `thawed ${state.thaw.percent()}% of the vale · ${state.day} day${state.day > 1 ? "s" : ""} of hauling`,
        W / 2, H / 2 + 14, "700 23px Georgia, serif", "#9fd8a8", "center");
@@ -207,13 +208,15 @@ function drawHelp(ctx, W, H) {
     "Cross on foot, by sled over ice, or by boat over thawed water.",
     "Plant worldseeds (G) on thawed ground: grow a bridge tree",
     "where the ice bridge melted, an orchard row, a storm anchor.",
-    "Finish twelve tasks in four chains, lake to Sunspire.",
+    "Press Q to turn the orb over: the Frostheart refreezes open",
+    "water into sled roads. Some routes only exist in winter.",
+    "Finish fifteen tasks in five chains, lake to Sunspire — and back.",
     "Later regions blow harder and drain your warmth faster.",
     "Stay near the orb, a lit beacon, or thawed ground to recover.",
   ];
   lines.forEach((line, i) =>
     text(ctx, line, W / 2, H / 2 - 98 + i * 29, "600 20.5px Georgia, serif", "#eef6ee", "center"));
-  text(ctx, "WASD move · E task · G plant 🌰 · F sled/boat · C vista · M map", W / 2, H / 2 + 196,
+  text(ctx, "WASD move · E task · G plant 🌰 · Q flip orb · F sled/boat · C vista · M map", W / 2, H / 2 + 196,
        "700 20px Georgia, serif", "#ffd76e", "center");
   text(ctx, "press Enter or click to start hauling", W / 2, H / 2 + 228,
        "italic 600 19px Georgia, serif", "#9fd8a8", "center");

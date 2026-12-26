@@ -6,13 +6,14 @@ import { REGIONS, LANDMARKS, TASKS, ROUTE, terrainAt, regionAt, landmark, scatte
 import { SEED_SITES, stageOf, growthOf, growthRate, plantRefusal, deckFactorAt, calmAt, stormIntensity, gustPulse, GROW_SECONDS } from "../game/src/seeds.js";
 import { ThawGrid, speedFactor, canEnter } from "../game/src/thaw.js";
 import { dayPhase, weatherAt, nightDrain, HERDS, WARRENS, VILLAGES, DAY_LENGTH } from "../game/src/living.js";
+import { THAW, FROST, flipPolarity, orbRadiusFor, orbWarmthBonus, coldDrainFactor, wolvesScatterFrom, frozenTaskReady } from "../game/src/seasons.js";
 
 test("the counts on the tin are the counts in the world", () => {
   assert.equal(REGIONS.length, 5);
   assert.equal(LANDMARKS.length, 12);
-  assert.equal(TASKS.length, 12);
+  assert.equal(TASKS.length, 15);
   assert.equal(SEED_SITES.length, 6);
-  assert.ok(COUNTS_LINE.includes("12 tasks") && COUNTS_LINE.includes("6 worldseeds"));
+  assert.ok(COUNTS_LINE.includes("15 tasks") && COUNTS_LINE.includes("6 worldseeds") && COUNTS_LINE.includes("2 seasons"));
   assert.equal(new Set(LANDMARKS.map((l) => l.id)).size, 12);
   for (const task of TASKS) assert.ok(landmark(task.at), `task ${task.id} points at a real landmark`);
 });
@@ -113,7 +114,7 @@ test("scatter is deterministic and dense enough to feel lived in", () => {
 
 test("every task gate is one the game can actually open", () => {
   for (const task of TASKS)
-    assert.ok(["any", "thawed", "boat", "sled", "seed"].includes(task.needs), task.id);
+    assert.ok(["any", "thawed", "boat", "sled", "seed", "frozen"].includes(task.needs), task.id);
   assert.ok(TASKS.some((t) => t.needs === "boat"), "the mill wants a boat arrival");
   assert.ok(TASKS.filter((t) => t.needs === "thawed").length >= 4);
 });
@@ -223,14 +224,51 @@ test("the storm wall calms as the east thaws and anchors grow", () => {
   assert.equal(gustPulse(3, 0), 0);
 });
 
-test("four chains of three partition the twelve tasks", () => {
-  assert.equal(CHAINS.length, 4);
+test("five chains of three partition the fifteen tasks", () => {
+  assert.equal(CHAINS.length, 5);
   const all = CHAINS.flatMap((c) => c.tasks);
-  assert.equal(new Set(all).size, 12);
+  assert.equal(new Set(all).size, 15);
   for (const id of all) assert.ok(TASKS.some((t) => t.id === id), id);
   const seed = chainOf("t10");
   assert.equal(seed.name, "Worldseed Chain");
   assert.deepEqual(chainProgress(seed, new Set(["t7", "t10"])),
     { done: 2, total: 3, complete: false });
   assert.equal(chainProgress(seed, new Set(["t7", "t10", "t11"])).complete, true);
+});
+
+test("the orb turns over: frost refreezes what thaw melted", () => {
+  const grid = new ThawGrid();
+  grid.thawCircle(430, 1050, 420); // melt the lake
+  assert.ok(grid.isThawed(430, 1050));
+  assert.equal(speedFactor("boat", "lake", grid.isThawed(430, 1050)) > 1.4, true);
+  const before = grid.percent();
+  const flipped = grid.freezeCircle(430, 1050, 300); // lay the ice road back
+  assert.ok(flipped > 20);
+  assert.ok(!grid.isThawed(430, 1050));
+  assert.ok(grid.percent() < before);
+  // The same water, other season: sled flies where the boat floated.
+  assert.ok(speedFactor("sled", "lake", grid.isThawed(430, 1050)) > 1.4);
+  assert.equal(speedFactor("boat", "lake", grid.isThawed(430, 1050)), 0);
+  // Refreezing frozen ground is a no-op, and thaw still wins it back.
+  assert.equal(grid.freezeCircle(430, 1050, 300), 0);
+  grid.thawCircle(430, 1050, 300);
+  assert.ok(grid.isThawed(430, 1050));
+});
+
+test("two seasons, one orb: flip rules and return tasks", () => {
+  assert.equal(flipPolarity(THAW), FROST);
+  assert.equal(flipPolarity(FROST), THAW);
+  assert.ok(orbRadiusFor(FROST, 185) < orbRadiusFor(THAW, 185));
+  assert.ok(orbWarmthBonus(THAW, 80, 185) > 0);
+  assert.equal(orbWarmthBonus(FROST, 80, 185), 0);
+  assert.ok(coldDrainFactor(FROST) < coldDrainFactor(THAW));
+  assert.equal(wolvesScatterFrom(THAW), true);
+  assert.equal(wolvesScatterFrom(FROST), false);
+  // A return task needs refrozen ground AND the winter orb still turned.
+  assert.equal(frozenTaskReady(false, FROST), true);
+  assert.equal(frozenTaskReady(false, THAW), false);
+  assert.equal(frozenTaskReady(true, FROST), false);
+  const ret = TASKS.filter((t) => t.needs === "frozen");
+  assert.equal(ret.length, 3);
+  assert.deepEqual(chainOf("t13").name, "Return Chain");
 });

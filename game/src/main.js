@@ -12,6 +12,7 @@ import { dayPhase, weatherAt, nightDrain, HERDS, WARRENS, VILLAGES } from "./liv
 import { drawMapScreen, drawMinimap } from "./map.js";
 import { drawVista } from "./vista.js";
 import { drawHud } from "./hud.js";
+import { THAW, FROST, flipPolarity, orbRadiusFor, orbWarmthBonus, coldDrainFactor, wolvesScatterFrom, frozenTaskReady, flipBanner } from "./seasons.js";
 import { ensureAudio, setWind, sfx, toggleMute } from "./audio.js";
 
 const W = 1280, H = 800;
@@ -37,6 +38,8 @@ const state = {
   // of growth. Mature sites are announced once, then just stand there
   // being a bridge, an orchard, a calm place in the storm.
   seedCount: 1, planted: {}, matureSeen: new Set(), refillNoteAt: -99,
+  // Two seasons, one orb: Q turns it over and the front runs backwards.
+  polarity: THAW,
 };
 
 function banner(title, sub = "", seconds = 3.6) {
@@ -53,6 +56,7 @@ function resetWorld() {
   state.region = 0; state.elapsed = 0; state.day = 1;
   state.won = false; state.wonDismissed = false; state.marker = null;
   state.seedCount = 1; state.planted = {}; state.matureSeen = new Set();
+  state.polarity = THAW;
   spawnCritters();
 }
 function spawnCritters() {
@@ -106,39 +110,42 @@ function applyShot(name) {
   state.showHelp = false;
   const done = (n) => state.tasks.forEach((t, i) => (t.done = i < n));
   if (name === "cover") {
-    // Bright day on the line — the R2 dusk cover lost its duel, so R3 goes
-    // back to noon and lets the transformation shout: a grown bridge tree
-    // over the river and blossom orchard on the green half, the hauler and
-    // orb stepping into snow at the front, the storm wall turning over
-    // Howling Pass and its wolves on the frozen half. Two verbs, one frame.
+    // Dual season on one lake — the final leap in a single frame. The west
+    // shore is summer: green village, open water, a boat under sail. The
+    // hauler has turned the orb over (Q) and laid winter back across the
+    // lake: a refrozen ice road, sled flying on it, Frostheart glowing
+    // cyan on the seam. Boat and sled on the same water, split by the
+    // front the player controls. Bright noon, hero centre, no canopy blob.
     state.thaw = new ThawGrid();
-    state.thaw.thawDiagonal(3150, 0.3);
-    done(10); // through the terrace bell; next is anchoring the storm
-    state.planted = { causeway: 99, pinefall: 15, bridge: 99, orchard: 10 };
-    state.matureSeen = new Set(["causeway", "bridge"]);
+    state.thaw.thawDiagonal(2550, 0.35);
+    // Lay the ice road: a frozen band across the lake, north-east half.
+    for (let t = 0; t <= 1.001; t += 0.08)
+      state.thaw.freezeCircle(300 + t * 560, 820 + t * 330, 215);
+    state.thaw.freezeCircle(760, 820, 300);
+    state.thaw.freezeCircle(880, 1060, 280);
+    done(12); // Sunspire lit; next is bringing winter home
+    state.planted = { pinefall: 15, bridge: 99, orchard: 99 };
+    state.matureSeen = new Set(["bridge", "orchard"]);
     state.seedCount = 2;
-    Object.assign(state.player, { x: 2982, y: 1182, face: 1, angle: -0.08, mode: "foot", warmth: 88, speed: 60 });
-    state.orb = { x: 2822, y: 1264 };
-    state.camera = { x: 2560, y: 1140, zoom: 0.74, zoomTarget: 0.74 };
-    state.region = 3; state.elapsed = 60; state.day = 3; // clear day, day 3
-    // Village life on the green half: campfire, stall, neighbours, and one
-    // villager mid-crossing on the bridge tree deck.
-    state.fires[3] = { x: 2506, y: 1552, seed: 0.69 };
-    state.stalls[3] = { x: 2372, y: 1528, colour: "#a8503c" };
-    const homeSpots = [[2146, 1466], [2436, 1572], [2572, 1512], [2330, 1596]];
-    homeSpots.forEach(([vx, vy], i) => {
-      Object.assign(state.villagers[12 + i], { x: vx, y: vy, face: i % 2 ? -1 : 1 });
+    state.polarity = FROST;
+    Object.assign(state.player, { x: 768, y: 978, face: 1, angle: 0.32, mode: "sled", warmth: 90, speed: 150 });
+    state.orb = { x: 604, y: 1064 };
+    state.camera = { x: 660, y: 1085, zoom: 0.92, zoomTarget: 0.92 };
+    state.region = 0; state.elapsed = 60; state.day = 4; // clear day, day 4
+    // Summer life on the green shore; neighbours out on the new ice.
+    state.fires[0] = { x: 946, y: 1532, seed: 0.1 };
+    state.stalls[0] = { x: 812, y: 1496, colour: "#3e7a8a" };
+    const spots = [[806, 952], [884, 1032], [742, 1452], [902, 1478]];
+    spots.forEach(([vx, vy], i) => {
+      Object.assign(state.villagers[i], { x: vx, y: vy, face: i % 2 ? -1 : 1 });
     });
-    [[2320, 786], [2486, 846], [2604, 764]].forEach(([dx, dy], i) => {
-      Object.assign(state.deer[9 + i], { x: dx, y: dy, face: i === 1 ? -1 : 1, grazing: i !== 1 });
+    [[1032, 1372], [1136, 1424], [980, 1448]].forEach(([dx, dy], i) => {
+      Object.assign(state.deer[i], { x: dx, y: dy, face: 1, grazing: i !== 1 });
     });
-    [[2388, 1146], [2472, 1188], [2326, 1210]].forEach(([rx, ry], i) => {
-      Object.assign(state.rabbits[6 + i], { x: rx, y: ry, face: 1 });
-    });
-    // Wolves hold the snow side, under the storm wall.
-    Object.assign(state.wolves[2], { x: 3062, y: 1312, face: -1, angry: true });
-    Object.assign(state.wolves[3], { x: 3082, y: 1148, face: -1, angry: false });
-    banner("PLANT A WORLDSEED", "grow a bridge where the ice bridge melted · storm ahead", 999);
+    // Wolves keep to the far snow, east of the ice road.
+    Object.assign(state.wolves[0], { x: 984, y: 862, face: -1, angry: true });
+    Object.assign(state.wolves[1], { x: 1064, y: 962, face: -1, angry: false });
+    banner("TURN THE ORB OVER", "thaw the lake and sail it — freeze it and sled back", 999);
   } else if (name === "map") {
     state.thaw = new ThawGrid();
     state.thaw.thawDiagonal(2650);
@@ -156,13 +163,13 @@ function applyShot(name) {
     state.thaw.thawCircle(430, 1050, 620);
     state.thaw.thawCircle(700, 980, 300);
     done(6);
-    state.planted = { causeway: 99 };
-    state.matureSeen = new Set(["causeway"]);
+    state.planted = { causeway: 14 };
+    state.matureSeen = new Set();
     Object.assign(state.player, { x: 500, y: 1010, face: 1, angle: -0.08, mode: "boat", warmth: 94, speed: 120 });
     state.orb = { x: 330, y: 1120 };
     state.camera = { x: 660, y: 960, zoom: 0.84, zoomTarget: 0.84 };
     state.region = 0; state.elapsed = 190; state.day = 2;
-    banner("SAIL THE MELTED LAKE", "the ice road is open water — east to the mill", 999);
+    banner("SAIL THE MELTED LAKE", "summer water — Q freezes it back into a sled road", 999);
     state.prompt = "F — step off, back on foot";
   } else if (name === "vista") {
     state.thaw = new ThawGrid();
@@ -185,7 +192,7 @@ function save() {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       thaw: state.thaw.serialize(),
       done: state.tasks.map((t) => t.done),
-      planted: state.planted, seedCount: state.seedCount,
+      planted: state.planted, seedCount: state.seedCount, polarity: state.polarity,
       player: { x: state.player.x, y: state.player.y, mode: state.player.mode },
       elapsed: state.elapsed,
     }));
@@ -200,6 +207,7 @@ function load() {
     state.tasks.forEach((t, i) => (t.done = !!data.done[i]));
     state.planted = data.planted || {};
     state.seedCount = data.seedCount ?? 1;
+    state.polarity = data.polarity === FROST ? FROST : THAW;
     state.matureSeen = new Set(Object.keys(state.planted).filter((id) => stageOf(state.planted[id]) === "great"));
     Object.assign(state.player, data.player);
     state.orb = { x: state.player.x - 110, y: state.player.y + 50 };
@@ -224,12 +232,13 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyC") { state.vista = !state.vista; if (state.vista) sfx.mount(); }
   if (e.code === "KeyE") tryTask();
   if (e.code === "KeyG") tryPlant();
+  if (e.code === "KeyQ") flipOrb();
   if (e.code === "KeyF") toggleVehicle();
   if (e.code === "KeyP") banner(toggleMute() ? "Sound off" : "Sound on", "", 1.4);
   if (e.code === "KeyR") {
     localStorage.removeItem(SAVE_KEY);
     resetWorld(); state.showHelp = false;
-    banner("THE VALE REFREEZES", "one orb, one road east, twelve tasks, six worldseeds — haul again");
+    banner("THE VALE REFREEZES", "one orb, two seasons, fifteen tasks, six worldseeds — haul again");
   }
 });
 addEventListener("keyup", (e) => keys.delete(e.code));
@@ -266,6 +275,7 @@ function taskReady(task, lm) {
     return !!site && state.planted[site.id] !== undefined;
   }
   if (task.needs === "thawed") return state.thaw.isThawed(lm.x, lm.y);
+  if (task.needs === "frozen") return frozenTaskReady(state.thaw.isThawed(lm.x, lm.y), state.polarity);
   if (task.needs === "boat") return state.player.mode === "boat";
   if (task.needs === "sled") return state.player.mode === "sled";
   return true;
@@ -273,13 +283,17 @@ function taskReady(task, lm) {
 function taskHint(task) {
   if (task.needs === "seed") return "plant a worldseed here — G, on thawed ground, seed in hand";
   if (task.needs === "thawed") return "not yet — haul the Thawheart here and melt this ground first";
+  if (task.needs === "frozen") return "not yet — Q turns the orb to winter, then refreeze this ground";
   if (task.needs === "boat") return "not yet — arrive by boat over thawed water (F on the lake)";
   return "not yet";
 }
 function completeTask(task, lm) {
   task.done = true;
-  const flipped = state.thaw.thawCircle(lm.x, lm.y, 360);
-  let sub = flipped > 4 ? "warmth rolls outward — new ground, new routes" : "the vale remembers this";
+  const winter = task.needs === "frozen";
+  const flipped = winter ? state.thaw.freezeCircle(lm.x, lm.y, 360)
+                         : state.thaw.thawCircle(lm.x, lm.y, 360);
+  let sub = winter ? "ice spreads outward — a road where the water was"
+    : flipped > 4 ? "warmth rolls outward — new ground, new routes" : "the vale remembers this";
   if (task.id === "t7") { // the ferry run fills the pouch for the planting ahead
     state.seedCount = MAX_SEEDS;
     sub = "seed pouch full — three worldseeds, plant them where routes died";
@@ -288,8 +302,9 @@ function completeTask(task, lm) {
   const chain = chainOf(task.id);
   const doneIds = new Set(state.tasks.filter((t) => t.done).map((t) => t.id));
   if (chain && chainProgress(chain, doneIds).complete) {
-    state.thaw.thawCircle(lm.x, lm.y, 560);
-    sub = `${chain.name} complete — warmth rolls outward in a wide ring`;
+    if (winter) state.thaw.freezeCircle(lm.x, lm.y, 560);
+    else state.thaw.thawCircle(lm.x, lm.y, 560);
+    sub = `${chain.name} complete — ${winter ? "winter" : "warmth"} rolls outward in a wide ring`;
   }
   banner(`✓ ${task.title}`, sub, 4.2);
   if (task.id === "t8") sfx.bell(); else sfx.task();
@@ -298,6 +313,15 @@ function completeTask(task, lm) {
     state.won = true; state.wonDismissed = false;
     sfx.win();
   }
+}
+// Turn the orb over. Same rope, same cage, other season: the front that
+// melted the lake eastward now lays ice roads back across it.
+function flipOrb() {
+  state.polarity = flipPolarity(state.polarity);
+  const b = flipBanner(state.polarity);
+  banner(b.title, b.sub, 3.8);
+  sfx.mount();
+  save();
 }
 function tryTask() {
   const near = nearestTask();
@@ -455,8 +479,12 @@ function update(dt) {
   const backY = p.y - Math.sin(p.angle) * 88 + 26;
   state.orb.x += (backX - state.orb.x) * Math.min(1, 2.6 * dt);
   state.orb.y += (backY - state.orb.y) * Math.min(1, 2.6 * dt);
-  const flipped = state.thaw.thawCircle(state.orb.x, state.orb.y, ORB_RADIUS)
-                + state.thaw.thawCircle(p.x, p.y, 74);
+  const orbRadius = orbRadiusFor(state.polarity, ORB_RADIUS);
+  const flipped = state.polarity === FROST
+    ? state.thaw.freezeCircle(state.orb.x, state.orb.y, orbRadius)
+      + state.thaw.freezeCircle(p.x, p.y, 62)
+    : state.thaw.thawCircle(state.orb.x, state.orb.y, orbRadius)
+      + state.thaw.thawCircle(p.x, p.y, 74);
   if (flipped > 6 && Math.random() < 0.35) sfx.thaw();
   // Region crossings announce the ramp.
   const newRegion = regionAt(p.x);
@@ -469,8 +497,8 @@ function update(dt) {
   // Warmth: the cold taxes you by region, the orb and thawed ground repay.
   const orbDist = Math.hypot(p.x - state.orb.x, p.y - state.orb.y);
   let warmthDelta = -region.drain * (thawedHere ? 0.22 : 1) * (1 + region.wind * 0.35 * (1 - calm.windCut))
-    * nightDrain(dayPhase(state.elapsed).darkness);
-  if (orbDist < ORB_RADIUS * 0.95) warmthDelta += 5.2;
+    * nightDrain(dayPhase(state.elapsed).darkness) * coldDrainFactor(state.polarity);
+  warmthDelta += orbWarmthBonus(state.polarity, orbDist, ORB_RADIUS);
   if (thawedHere) warmthDelta += 1.6;
   warmthDelta += calm.regen; // orchard fruit and shade, once the row is grown
   p.warmth = Math.max(0, Math.min(100, p.warmth + warmthDelta * dt));
@@ -549,7 +577,7 @@ function updateCritters(dt) {
     let ty = wolf.home[1] + Math.cos(state.time * 0.33 + wolf.seed * 14) * 80;
     let speed = 62;
     wolf.angry = false;
-    if (dOrb < 235) { // warmth scatters wolves — the orb is also a shield
+    if (dOrb < 235 && wolvesScatterFrom(state.polarity)) { // warmth scatters wolves; winter does not
       tx = wolf.x + (wolf.x - state.orb.x); ty = wolf.y + (wolf.y - state.orb.y);
       speed = 235;
     } else if (dPlayer < 430 && !state.thaw.isThawed(wolf.x, wolf.y)) {
@@ -680,7 +708,8 @@ function render() {
   if (state.player.mode !== "sled" && inView(360, 1420, 220))
     drawables.push({ y: 1420, draw: () => drawSled(ctx, 360, 1420, 1, time) });
   for (const v of state.villagers)
-    if (inView(v.x, v.y, 90) && thaw.isThawed(v.x, v.y))
+    if (inView(v.x, v.y, 90) && (thaw.isThawed(v.x, v.y)
+        || ["lake", "river"].includes(terrainAt(v.x, v.y))))
       drawables.push({ y: v.y, draw: () => drawVillager(ctx, v, time, dark) });
   for (const deer of state.deer)
     if (inView(deer.x, deer.y, 110) && thaw.isThawed(deer.x, deer.y))
@@ -695,7 +724,7 @@ function render() {
     // The hauler and the little sun never hide under a canopy: hero first.
     y: state.player.y + 420,
     draw: () => {
-      drawOrb(ctx, state.orb, time, ORB_RADIUS);
+      drawOrb(ctx, state.orb, time, orbRadiusFor(state.polarity, ORB_RADIUS), state.polarity);
       drawRope(ctx, state.player, state.orb, time);
       drawPlayer(ctx, state.player, time);
     },
